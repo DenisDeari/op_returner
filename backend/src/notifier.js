@@ -320,14 +320,14 @@ function notifyGiftOrder({ requestId, message, requiredAmountSatoshis, giftSats,
  * A gift's payment arrived and the money is on hold. Deliberately not notifyPaymentReceived:
  * that one says "Publishing now…", and for a gift nothing is published until it is claimed.
  */
-function notifyGiftHeld({ requestId, amount, giftSats, message, paymentMethod, cardOption, cardPayment, expiresAt }, config) {
+function notifyGiftHeld({ requestId, amount, giftSats, message, paymentMethod, cardOption, cardPayment, cardPaid, expiresAt }, config) {
     fire(
         `🎁 <b>Gift paid</b> — ${esc(amount)} sats · ${methodLabel(paymentMethod)}\n\n` +
         `<i>"${preview(message, 'text')}"</i>\n\n` +
         `<b>${esc(giftSats)} sats</b> are held until the card is redeemed` +
         `${expiresAt ? ` (code valid until ${esc(String(expiresAt).slice(0, 10))})` : ''}.\n` +
         (cardOption === 'A'
-            ? (cardPayment === 'stripe' ? 'Card A — post it once the card payment is in.' : '<b>Card A — print and post it.</b>')
+            ? (cardPayment === 'stripe' && !cardPaid ? 'Card A — post it once the card payment is in.' : '<b>Card A — print and post it.</b>')
             : 'Card B — the giver prints it at home.') +
         `\nOrder <code>${esc(shortId(requestId))}</code>`,
         config

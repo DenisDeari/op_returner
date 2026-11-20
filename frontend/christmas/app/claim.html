@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>SatWire · Dein Geschenk</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/christmas/gift.css?v=1">
+</head>
+<body>
+<div class="top"><div class="in">
+  <span class="brand">SatWire</span>
+  <div class="lang" role="group" aria-label="Sprache / Language">
+    <button type="button" data-set="de" aria-pressed="true">DE</button><button type="button" data-set="en" aria-pressed="false">EN</button>
+  </div>
+</div></div>
+<main id="app"></main>
+<footer>SatWire · satwire.io</footer>
+<script>
+// Where a card's QR code leads. The claim code is in the URL FRAGMENT (never sent to a
+// server by the browser); this script reads it and talks to /api/christmas/claim/<code>.
+// Everything that comes from the server or from the visitor is written with textContent.
+(function(){
+  var T={
+    de:{hello:'Du hast Bitcoin geschenkt bekommen',for_you:'Diese Nachricht ist für dich:',
+      choose:'Wie möchtest du dein Bitcoin erhalten?',on:'On-chain',on_s:'An eine Bitcoin-Adresse',ln:'Lightning',ln_s:'Sofort, an eine Lightning-Wallet',
+      on_ph:'Deine Bitcoin-Adresse (bc1…)',ln_ph:'name@wallet.com oder Rechnung (lnbc…)',
+      on_h:'Öffne deine Bitcoin-Wallet, tippe auf „Empfangen“ und füge die Adresse hier ein. Du hast noch keine Wallet? Lade dir zuerst eine Bitcoin-Wallet-App und richte sie ein. Das Geschenk wartet.',
+      ln_h:'Gib deine Lightning-Adresse an, oder erstelle in deiner Wallet eine Rechnung über exakt {n} sats und füge sie hier ein.',
+      go:'Einlösen',sure:'Bitte prüfe das Ziel genau. Bitcoin lässt sich nicht zurückholen.',confirm:'Ja, dorthin senden',cancel:'Ändern',
+      t_claimed:'Dein Bitcoin ist unterwegs',l_claimed_on:'Die Transaktion ist veröffentlicht. Sie erscheint gleich in deiner Wallet und ist nach der ersten Bestätigung fest.',l_claimed_ln:'Die Zahlung ist bei deiner Wallet angekommen.',
+      t_pub:'Dein Bitcoin wird gesendet',l_pub:'Die Transaktion wird gerade veröffentlicht. Das kann einen Moment dauern.',
+      t_paidpub:'Dein Bitcoin ist angekommen',l_paidpub:'Die Zahlung ist bei deiner Wallet. Die Nachricht wird gerade in die Blockchain geschrieben.',
+      t_paying:'Dein Bitcoin wird gerade gesendet',l_paying:'Einen Moment noch.',
+      t_checking:'Wir prüfen die Zahlung',l_checking:'Die Zahlung wurde losgeschickt, aber wir haben keine Bestätigung bekommen. Wir sehen nach. Bitte schau später noch einmal vorbei; dein Geschenk geht nicht verloren.',
+      t_notyet:'Dein Geschenk wartet auf dich',l_notyet:'Du kannst es ab dem {d} einlösen.',
+      t_expired:'Dieses Geschenk ist abgelaufen',l_expired:'Der Code war bis {d} gültig. Bitte wende dich an die Person, die dir die Karte geschenkt hat.',
+      t_locked:'Dieses Geschenk ist gesperrt',l_locked:'Die Person, die dir die Karte geschenkt hat, hat es gesperrt. Bitte frag bei ihr nach.',
+      t_notready:'Dieses Geschenk ist noch nicht bereit',l_notready:'Bitte versuch es etwas später noch einmal.',
+      t_returned:'Dieses Geschenk ist nicht mehr verfügbar',l_returned:'Es wurde zurückgeholt. Bitte wende dich an die Person, die dir die Karte geschenkt hat.',
+      t_gone:'Dieser Code ist nicht bekannt',l_gone:'Bitte scanne den QR-Code auf deiner Karte noch einmal.',
+      until:'Gültig bis {d}',tx:'Transaktion ansehen',forever:'Diese Nachricht steht jetzt für immer in der Bitcoin-Blockchain.',fail:'Das hat nicht geklappt. Bitte versuch es noch einmal.',busy:'Einen Moment …',need:'Bitte gib ein Ziel an.'},
+    en:{hello:'You have been given bitcoin',for_you:'This message is for you:',
+      choose:'How would you like to receive your bitcoin?',on:'On-chain',on_s:'To a Bitcoin address',ln:'Lightning',ln_s:'Instantly, to a Lightning wallet',
+      on_ph:'Your Bitcoin address (bc1…)',ln_ph:'name@wallet.com or invoice (lnbc…)',
+      on_h:'Open your Bitcoin wallet, tap “Receive” and paste the address here. No wallet yet? Install a Bitcoin wallet app and set it up first. The gift will wait.',
+      ln_h:'Give your Lightning address, or create an invoice in your wallet for exactly {n} sats and paste it here.',
+      go:'Redeem',sure:'Please check the destination carefully. Bitcoin cannot be taken back.',confirm:'Yes, send it there',cancel:'Change',
+      t_claimed:'Your bitcoin is on its way',l_claimed_on:'The transaction has been published. It will show up in your wallet shortly and is final after its first confirmation.',l_claimed_ln:'The payment has arrived at your wallet.',
+      t_pub:'Your bitcoin is being sent',l_pub:'The transaction is being published. This can take a moment.',
+      t_paidpub:'Your bitcoin has arrived',l_paidpub:'The payment is at your wallet. The message is being written to the blockchain.',
+      t_paying:'Your bitcoin is being sent right now',l_paying:'One moment.',
+      t_checking:'We are checking the payment',l_checking:'The payment was sent off, but we received no confirmation. We are looking into it. Please come back later; your gift is not lost.',
+      t_notyet:'Your gift is waiting for you',l_notyet:'You can redeem it from {d}.',
+      t_expired:'This gift has expired',l_expired:'The code was valid until {d}. Please get in touch with the person who gave you the card.',
+      t_locked:'This gift is locked',l_locked:'The person who gave you the card has locked it. Please ask them.',
+      t_notready:'This gift is not ready yet',l_notready:'Please try again a little later.',
+      t_returned:'This gift is no longer available',l_returned:'It was taken back. Please get in touch with the person who gave you the card.',
+      t_gone:'This code is not known',l_gone:'Please scan the QR code on your card again.',
+      until:'Valid until {d}',tx:'View the transaction',forever:'This message is now on the Bitcoin blockchain forever.',fail:'That did not work. Please try again.',busy:'One moment …',need:'Please enter a destination.'}
+  };
+  var S={lang:(navigator.language||'de').slice(0,2)==='de'?'de':'en',code:'',g:null,gone:false,err:null,busy:false,method:'onchain',dest:'',sure:false,langChosen:false};
+  try{var sl=localStorage.getItem('sw_xmas_lang');if(sl==='de'||sl==='en'){S.lang=sl;S.langChosen=true}}catch(e){}
+  S.code=decodeURIComponent((location.hash||'').replace(/^#/,''));
+  var OK=/^[A-Za-z0-9_-]{22}$/.test(S.code);
+  var URL_='/api/christmas/claim/'+encodeURIComponent(S.code);
+
+  function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='text')e.textContent=attrs[k];else if(k==='on')for(var ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else if(attrs[k]!==false&&attrs[k]!=null)e.setAttribute(k,attrs[k]===true?'':attrs[k])}
+    (kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
+  function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,S.lang==='de'?'.':',')}
+  function day(iso){try{return new Date(iso).toLocaleDateString(S.lang==='en'?'en-GB':'de-AT',{day:'numeric',month:'long',year:'numeric'})}catch(e){return String(iso).slice(0,10)}}
+  function head(app,title,lead){app.appendChild(el('h1',{text:title}));if(lead)app.appendChild(el('p',{class:'lead',text:lead}))}
+  function gift(app,g){
+    app.appendChild(el('div',{class:'box'},[el('p',{class:'amount'},[fmt(g.giftSats)+' ',el('small',{text:'sats'})]),
+      g.message?el('p',{class:'muted',text:T[S.lang].for_you}):null, g.message?el('p',{class:'quote',text:g.message}):null]));
+  }
+
+  function render(){
+    var t=T[S.lang], app=document.getElementById('app'), g=S.g;
+    document.documentElement.lang=S.lang;
+    Array.prototype.forEach.call(document.querySelectorAll('.lang button'),function(b){b.setAttribute('aria-pressed',b.getAttribute('data-set')===S.lang)});
+    app.textContent='';
+    if(S.gone||!OK){head(app,t.t_gone,t.l_gone);return}
+    if(!g){app.appendChild(el('p',{class:'lead',text:t.busy}));return}
+    var st=g.state;
+    if(st==='ready'){
+      head(app,t.hello,t.until.replace('{d}',day(g.expiresAt)));
+      gift(app,g);
+      var canLn=!!(g.methods&&g.methods.lightning); if(!canLn)S.method='onchain';
+      var box=el('div',{class:'box'},[el('h2',{text:t.choose})]);
+      if(canLn)box.appendChild(el('div',{class:'seg'},[
+        el('button',{type:'button','aria-pressed':String(S.method==='onchain'),on:{click:function(){S.method='onchain';S.sure=false;S.dest='';render()}}},[el('b',{text:t.on}),el('small',{text:t.on_s})]),
+        el('button',{type:'button','aria-pressed':String(S.method==='lightning'),on:{click:function(){S.method='lightning';S.sure=false;S.dest='';render()}}},[el('b',{text:t.ln}),el('small',{text:t.ln_s})])]));
+      var ln=S.method==='lightning';
+      box.appendChild(el('p',{class:'muted',text:ln?t.ln_h.replace('{n}',fmt(g.giftSats)):t.on_h}));
+      if(S.sure){
+        box.appendChild(el('code',{class:'copy',text:S.dest.trim()}));
+        box.appendChild(el('p',{class:'note',text:t.sure}));
+        box.appendChild(el('p',{class:'row'},[el('button',{class:'btn',type:'button',disabled:S.busy,text:S.busy?t.busy:t.confirm,on:{click:claim}}),el('button',{class:'btn ghost',type:'button',disabled:S.busy,text:t.cancel,on:{click:function(){S.sure=false;render()}}})]));
+      } else {
+        box.appendChild(el('textarea',{placeholder:ln?t.ln_ph:t.on_ph,autocomplete:'off',spellcheck:'false',autocapitalize:'off',on:{input:function(){S.dest=this.value}}},[S.dest]));
+        box.appendChild(el('p',{},[el('button',{class:'btn',type:'button',text:t.go,on:{click:function(){if(!S.dest.trim()){S.err=t.need;render();return}S.err=null;S.sure=true;render()}}})]));
+      }
+      if(S.err)box.appendChild(el('p',{class:'err',text:S.err}));
+      app.appendChild(box);
+      return;
+    }
+    var c=g.claim||{}, ln2=c.method==='lightning';
+    if(st==='claimed'){head(app,t.t_claimed,ln2?t.l_claimed_ln:t.l_claimed_on)}
+    else if(st==='publishing'){head(app,t.t_pub,t.l_pub)}
+    else if(st==='paid_publishing'){head(app,t.t_paidpub,t.l_paidpub)}
+    else if(st==='paying'){head(app,t.t_paying,t.l_paying)}
+    else if(st==='checking'){head(app,t.t_checking,t.l_checking)}
+    else if(st==='not_yet'){head(app,t.t_notyet,t.l_notyet.replace('{d}',day(g.redeemableFrom)))}
+    else if(st==='expired'){head(app,t.t_expired,t.l_expired.replace('{d}',day(g.expiresAt)))}
+    else if(st==='locked'){head(app,t.t_locked,t.l_locked)}
+    else if(st==='not_ready'){head(app,t.t_notready,t.l_notready)}
+    else {head(app,t.t_returned,t.l_returned)}
+    if(st!=='returned')gift(app,g);
+    if(c.txId){app.appendChild(el('div',{class:'box'},[el('p',{text:t.forever}),el('p',{},[el('a',{href:'https://mempool.space/tx/'+c.txId,rel:'noopener noreferrer',target:'_blank',text:t.tx})])]))}
+  }
+
+  // The server answers in English, with a code. In German the page says it itself.
+  var E={invalid_address:'Das ist keine Bitcoin-Adresse, an die wir senden können. Nimm eine Adresse, die mit bc1, 1 oder 3 beginnt.',
+    invalid_destination:'Dieses Lightning-Ziel können wir nicht bezahlen. Gib eine Lightning-Adresse an oder eine Rechnung über exakt den Geschenkbetrag.',
+    lightning_unavailable:'Lightning ist für dieses Geschenk gerade nicht verfügbar. Wähle On-chain oder versuch es später noch einmal.',
+    payout_failed:'Die Zahlung an dieses Lightning-Ziel hat nicht geklappt. Es wurde nichts gesendet. Prüfe das Ziel oder nimm ein anderes.',
+    not_claimable:'Dieses Geschenk wurde bereits eingelöst oder zurückgeholt.',locked:'Dieses Geschenk ist gesperrt.',expired:'Dieses Geschenk ist abgelaufen.',
+    not_yet:'Dieses Geschenk kann noch nicht eingelöst werden.',not_ready:'Dieses Geschenk ist noch nicht bereit.',
+    try_again:'Das ging gerade nicht. Es wurde nichts gesendet. Bitte versuch es in ein paar Minuten noch einmal.',
+    return_failed:'Die Rückzahlung hat nicht geklappt. Es wurde nichts gesendet.',not_held:'Dieses Geschenk kann nicht mehr gesperrt oder zurückgeholt werden.',
+    already_paid:'Die Karte ist bereits bezahlt.',card_payment_unavailable:'Die Kartenzahlung ist gerade nicht verfügbar. Bitte versuch es in ein paar Minuten noch einmal.',
+    order_closed:'Diese Bestellung ist abgeschlossen.',not_card_order:'Die Karte dieser Bestellung wird mit Bitcoin bezahlt.'};
+  function say(x){var j=x&&x.j||{};return (S.lang==='de'&&E[j.code])||j.error||T[S.lang].fail}
+  function claim(){
+    var t=T[S.lang], d=S.dest.trim();
+    S.busy=true;S.err=null;render();
+    fetch(URL_,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(S.method==='lightning'?{method:'lightning',destination:d}:{method:'onchain',address:d})})
+      .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,status:r.status,j:j}})})
+      .then(function(x){S.busy=false;S.sure=false;if(!x.ok&&x.status!==409){S.err=say(x);render();return} if(x.status===409)S.err=say(x); load()})
+      .catch(function(){S.busy=false;S.sure=false;S.err=t.fail;render()});
+  }
+  var timer=null;
+  function load(){
+    if(!OK){render();return}
+    fetch(URL_).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,status:r.status,j:j}})}).then(function(x){
+      if(x.status===404){S.gone=true;render();return}
+      if(!x.ok){if(!S.g){S.err=T[S.lang].fail}render();schedule(15000);return}
+      var first=!S.g; S.g=x.j;
+      if(first&&!S.langChosen&&(x.j.lang==='de'||x.j.lang==='en'))S.lang=x.j.lang;
+      var typing=document.activeElement&&document.activeElement.tagName==='TEXTAREA';
+      if(!S.busy&&!S.sure&&!(typing&&x.j.state==='ready'))render();
+      if(/^(paying|publishing|paid_publishing|checking|not_ready)$/.test(x.j.state))schedule(6000);
+      else if(x.j.state==='ready')schedule(60000);
+    }).catch(function(){schedule(15000)});
+  }
+  function schedule(ms){clearTimeout(timer);timer=setTimeout(load,ms)}
+  Array.prototype.forEach.call(document.querySelectorAll('.lang button'),function(b){b.addEventListener('click',function(){S.lang=this.getAttribute('data-set');S.langChosen=true;try{localStorage.setItem('sw_xmas_lang',S.lang)}catch(e){}render()})});
+  render(); load();
+})();
+</script>
+</body>
+</html>

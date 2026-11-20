@@ -1,0 +1,52 @@
+/* SatWire Christmas: the order, redeem and print pages. Same palette as the shop. */
+:root{
+  --paper:#F4EFE6; --card:#FBF8F2; --ink:#1F2A24; --muted:#6B6A62; --line:#D9D1C2; --stage:#EAE3D6;
+  --night:#13211A; --night2:#1D3327; --gold:#C8892E; --btc:#F2A33A; --seal:#8E2F2A; --ok:#2E6B4A;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+[hidden]{display:none !important}
+.top{background:linear-gradient(180deg,var(--night),var(--night2));color:#F3ECDD}
+.top .in{max-width:680px;margin:0 auto;padding:18px 20px;display:flex;justify-content:space-between;align-items:center}
+.brand{font-family:var(--serif);font-size:20px;letter-spacing:.04em;color:inherit;text-decoration:none}
+.lang button{font:600 12px var(--sans);letter-spacing:.1em;background:none;border:1px solid rgba(243,236,221,.3);color:rgba(243,236,221,.7);padding:6px 10px;cursor:pointer}
+.lang button[aria-pressed="true"]{background:#F3ECDD;color:var(--night);border-color:#F3ECDD}
+.lang button:first-child{border-radius:3px 0 0 3px}.lang button:last-child{border-radius:0 3px 3px 0;border-left:0}
+main{max-width:680px;margin:0 auto;padding:36px 20px 80px}
+h1{font:400 clamp(28px,5vw,40px)/1.15 var(--serif);margin:0 0 10px}
+h2{font:600 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.lead{font:italic 19px/1.5 var(--serif);color:#3B4440;margin:0 0 28px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:22px;margin:0 0 18px}
+.box p{margin:0 0 10px}.box p:last-child{margin-bottom:0}
+.muted{color:var(--muted);font-size:14px}
+.amount{font:400 34px/1.1 var(--serif)}
+.amount small{font:15px var(--sans);color:var(--muted)}
+.quote{font:italic 18px/1.6 var(--serif);white-space:pre-wrap;overflow-wrap:break-word;border-left:3px solid var(--gold);padding:4px 0 4px 16px;margin:0}
+.btn{display:inline-block;background:var(--btc);color:#1A1408;font:600 15px var(--sans);padding:13px 22px;border-radius:4px;border:0;cursor:pointer;text-decoration:none}
+.btn:hover{background:#FFB550}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink)}
+.btn.danger{background:none;border:1px solid #C8A39D;color:#7A2620}
+.btn[disabled]{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=text],textarea{width:100%;font:16px var(--sans);padding:12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+code.copy{display:block;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow-wrap:anywhere;user-select:all}
+.qr{display:block;width:220px;max-width:70%;margin:6px auto 14px;background:#fff;padding:8px;border-radius:6px;border:1px solid var(--line)}
+.ok{color:var(--ok);font-weight:600}
+.err{background:#F6E3DF;border:1px solid #D9A79F;color:#6E1F1A;border-radius:6px;padding:12px 14px;margin:12px 0 0;font-size:14px}
+.note{background:#F2E9D3;border:1px solid #DCC99A;border-radius:6px;padding:12px 14px;font-size:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.seg button{text-align:left;background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px;cursor:pointer;font:15px var(--sans);color:var(--ink)}
+.seg button b{display:block;font:400 18px var(--serif)}
+.seg button small{color:var(--muted)}
+.seg button[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+table.kv{width:100%;border-collapse:collapse}
+table.kv td{padding:8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+table.kv td:last-child{text-align:right}
+table.kv tr:last-child td{border-bottom:0}
+a{color:#7A5415}
+footer{max-width:680px;margin:0 auto;padding:0 20px 48px;color:var(--muted);font-size:14px}
+@media (max-width:520px){.seg{grid-template-columns:1fr}}

@@ -290,6 +290,10 @@ app.get('/sitemap.xml', async (req, res) => {
     }
 });
 
+// The Christmas pages (shop, order, print, redeem). Before the static mount: their files
+// live inside the frontend directory and must only ever be reached through these routes.
+require('./src/christmas_pages').mount(app, config, FRONTEND_DIR);
+
 const STATIC_OPTIONS = { setHeaders: hygiene.staticCacheHeaders };
 app.use(express.static(FRONTEND_DIR, { ...STATIC_OPTIONS, index: false }));
 app.use('/admin', express.static(path.join(__dirname, '../frontend/admin'), STATIC_OPTIONS));

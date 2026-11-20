@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SatWire Christmas — Bitcoin als Brief verschenken</title>
+<meta name="description" content="Eine gemalte Karte mit deinen Worten und echtem Bitcoin zum Freirubbeln. Per Post oder zum Selbstdrucken.">
+<link rel="canonical" href="https://satwire.io/christmas">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{
+  --paper:#F4EFE6; --card:#FBF8F2; --ink:#1F2A24; --muted:#6B6A62; --line:#D9D1C2; --stage:#EAE3D6;
+  --night:#13211A; --night2:#1D3327; --gold:#C8892E; --btc:#F2A33A; --seal:#8E2F2A;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+.draft{position:fixed;left:12px;bottom:12px;z-index:9;background:var(--ink);color:var(--card);font:600 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;padding:6px 10px;border-radius:3px;opacity:.85}
+
+/* hero */
+.hero{color:#F3ECDD;overflow:hidden;
+  background:
+    radial-gradient(circle at 23% 31%,rgba(255,255,255,.7) 0 1px,transparent 1.6px) 13px 7px/97px 83px,
+    radial-gradient(circle at 71% 57%,rgba(255,255,255,.45) 0 .9px,transparent 1.4px) 41px 29px/151px 127px,
+    radial-gradient(circle at 37% 79%,rgba(255,255,255,.3) 0 1.5px,transparent 2.1px) 67px 53px/211px 173px,
+    linear-gradient(180deg,var(--night),var(--night2));
+  animation:snow 60s linear infinite}
+@keyframes snow{to{background-position:13px 837px,41px 1299px,67px 1783px,0 0}}
+@media (prefers-reduced-motion:reduce){.hero{animation:none}}
+header{display:flex;justify-content:space-between;align-items:center;padding:22px 0}
+.brand{font-family:var(--serif);font-size:20px;letter-spacing:.04em}
+.lang button{font:600 12px var(--sans);letter-spacing:.1em;background:none;border:1px solid rgba(243,236,221,.3);color:rgba(243,236,221,.7);padding:6px 10px;cursor:pointer}
+.lang button[aria-pressed="true"]{background:#F3ECDD;color:var(--night);border-color:#F3ECDD}
+.lang button:first-child{border-radius:3px 0 0 3px}.lang button:last-child{border-radius:0 3px 3px 0;border-left:0}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:40px;align-items:center;padding:40px 0 88px}
+.eyebrow{font:600 12px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--btc);margin:0 0 16px}
+h1{font:400 clamp(38px,6vw,64px)/1.06 var(--serif);margin:0 0 18px;letter-spacing:-.01em;hyphens:auto;overflow-wrap:break-word}
+.lead{font:italic 20px/1.45 var(--serif);color:rgba(243,236,221,.8);margin:0 0 30px;max-width:460px}
+.btn{display:inline-block;background:var(--btc);color:#1A1408;font:600 15px var(--sans);letter-spacing:.02em;padding:14px 26px;border-radius:4px;text-decoration:none;border:0;cursor:pointer}
+.btn:hover{background:#FFB550}
+.hero-art{position:relative;padding:14% 0 6% 12%}
+.hero-art .env{transform:rotate(4deg)}
+.hero-art .face{position:absolute;left:0;top:0;width:44%;transform:rotate(-7deg)}
+
+/* shared */
+section{padding:64px 0}
+section + section{border-top:1px solid var(--line)}
+h2{font:400 clamp(26px,4vw,34px)/1.2 var(--serif);margin:0 0 32px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+.steps b{display:block;font:400 40px/1 var(--serif);color:var(--gold);margin-bottom:10px}
+.steps h3{font:600 16px var(--sans);margin:0 0 4px}
+.steps p{margin:0;color:var(--muted);font-size:15px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.opt{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:28px}
+.opt .k{font:600 12px var(--sans);letter-spacing:.16em;color:var(--gold)}
+.opt h3{font:400 26px var(--serif);margin:4px 0 12px}
+.opt ul{margin:0 0 18px;padding-left:18px;color:#3B4440}
+.opt .price{font:400 20px var(--serif);border-top:1px solid var(--line);padding-top:14px}
+
+/* card faces (HTML, sized by container width) */
+.face{position:relative;aspect-ratio:148/210;container-type:inline-size;background:#FBF8F2;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.1),0 14px 34px rgba(20,30,25,.22)}
+.front .paint{position:absolute;left:9.46%;top:6.67%;width:81.08%;height:80.81%}
+.front .paint svg{width:100%;height:100%;display:block}
+.front .cap{position:absolute;left:0;right:0;bottom:4.2%;text-align:center;font:italic 2.4cqw var(--serif);color:#5E5B52}
+.front .fmsg{position:absolute;left:18.92%;width:62.16%;top:33.33%;height:26.67%;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.front .fmsg span{font:2.7cqw/1.45 var(--serif);color:#1F2A24;text-align:center;white-space:pre-wrap;overflow-wrap:break-word;max-height:100%}
+.front .fmsg.long span{font-size:2.2cqw}
+.front .fqr{position:absolute;left:39.86%;top:70.48%;width:20.27cqw}
+.back .how{position:absolute;top:21%;left:12%;right:12%;text-align:center;font:2.9cqw/1.9 var(--serif);color:#1F2A24}
+.back .how b{display:block;font:600 2.2cqw var(--sans);letter-spacing:.24em;text-transform:uppercase;color:#6B6A62;margin-bottom:3cqw}
+.back .how span{display:block}
+.back .orn{position:absolute;top:3.8%;left:50%;width:12cqw;transform:translateX(-50%)}
+.back .msg{position:absolute;top:20%;left:10%;right:10%;height:30%;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.back .msg span{font:2.9cqw/1.55 var(--serif);text-align:center;white-space:pre-wrap;overflow-wrap:break-word;max-height:100%}
+.back .rule{position:absolute;top:52.5%;left:36%;right:36%;border-top:1px solid #CFC6B4}
+.back .scratch{position:absolute;top:57.5%;left:50%;width:25.7cqw;transform:translateX(-50%)}
+.back .lab{position:absolute;top:79.2%;left:0;right:0;text-align:center;font:600 1.9cqw var(--sans);letter-spacing:.3em;color:#6B6A62}
+.back .url{position:absolute;bottom:4.2%;left:0;right:0;text-align:center;font:2.1cqw var(--sans);letter-spacing:.2em;color:#9C7A3C}
+.env{position:relative;aspect-ratio:229/162;container-type:inline-size;background:#22362B;border-radius:4px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.12),0 14px 34px rgba(20,30,25,.25)}
+.env .stamp{position:absolute;right:4.8%;top:6.5%;width:9.6%;aspect-ratio:22/26;border:1px dashed #7E9284}
+.env .addr{position:absolute;left:44%;top:54%;width:44%;min-height:27%;background:#F4EFE6;padding:3cqw 3.6cqw;font:3.1cqw/1.5 var(--serif);color:#1F2A24;white-space:pre-line;overflow:hidden}
+.env .flap{position:absolute;inset:0;background:#2B4436;clip-path:polygon(0 0,100% 0,50% 45.7%)}
+.env .seal{position:absolute;left:50%;top:45.7%;width:15.3%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:var(--seal);box-shadow:inset 0 0 0 .55cqw var(--seal),inset 0 0 0 .8cqw #B3554C;display:grid;place-items:center;color:#F1E3D3;font:8cqw/1 var(--serif)}
+
+/* builder */
+.builder{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:start}
+.field{padding:22px 0;border-bottom:1px solid var(--line)}
+.field:first-child{padding-top:0}
+.field > label, .field > .lbl{display:block;font:600 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.motifs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.motifs button{padding:0;border:2px solid transparent;border-radius:6px;background:none;cursor:pointer;overflow:hidden;aspect-ratio:120/170}
+.motifs button svg{width:100%;height:100%;display:block}
+.motifs button[aria-pressed="true"]{border-color:var(--gold)}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+textarea,input[type=text],input[type=number]{width:100%;font:16px/1.5 var(--sans);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:11px 12px}
+textarea{font-family:var(--serif);font-size:17px;min-height:132px;resize:vertical}
+textarea:focus,input:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:transparent}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{font:600 14px var(--sans);background:var(--card);border:1px solid var(--line);color:var(--ink);padding:9px 14px;border-radius:999px;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.amt{display:flex;align-items:center;gap:12px;margin-top:12px}
+.amt input{max-width:170px}
+.amt span{color:var(--muted)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg button{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;cursor:pointer;font:15px var(--sans);color:var(--ink)}
+.seg button b{display:block;font:400 19px var(--serif)}
+.seg button small{color:var(--muted)}
+.seg button[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.addrgrid{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:14px}
+.addrgrid .full{grid-column:1/-1}
+.preview{position:sticky;top:20px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{font:600 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 10px;cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--gold)}
+.stage{background:var(--stage);border-radius:8px;padding:32px;display:grid;place-items:center;min-height:480px}
+.stage > div{width:100%;max-width:300px}
+.stage > .env{max-width:400px}
+[hidden]{display:none !important}
+
+/* summary */
+.arrive{display:grid;grid-template-columns:1fr 1fr 1.55fr;gap:24px;align-items:center;background:var(--stage);border-radius:8px;padding:32px}
+.arrive.noenv{grid-template-columns:1fr 1fr;max-width:620px}
+.bill{max-width:520px;margin:32px 0 0 auto}
+.bill table{width:100%;border-collapse:collapse}
+.bill td{padding:11px 0;border-bottom:1px solid var(--line)}
+.bill td:last-child{text-align:right;font-family:var(--serif);font-size:18px}
+.bill .lbl{display:block;font:600 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.bill .seg{margin-bottom:18px}
+.bill tr.tot td{border-bottom:0;font-weight:600}
+.bill .btn{width:100%;margin-top:20px;text-align:center;font-size:16px}
+.bill .hint{text-align:center}
+details{border-bottom:1px solid var(--line);padding:16px 0}
+summary{cursor:pointer;font:400 19px var(--serif)}
+details p{margin:10px 0 0;color:#3B4440;max-width:640px}
+footer{padding:36px 0 64px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+
+@media (max-width:820px){
+  .hero-grid,.builder,.opts{grid-template-columns:1fr}
+  .hero-grid{padding-bottom:56px}
+  .steps{grid-template-columns:1fr;gap:22px}
+  .preview{position:static;order:-1}
+  .stage{min-height:0;padding:20px}
+  .arrive,.arrive.noenv{grid-template-columns:1fr 1fr;padding:16px;gap:14px}
+  .arrive .env{grid-column:1/-1}
+  section{padding:44px 0}
+}
+.err{background:#F6E3DF;border:1px solid #D9A79F;color:#6E1F1A;border-radius:6px;padding:12px 14px;margin:16px 0 0;font-size:14px}
+.seg.three{grid-template-columns:1fr 1fr 1fr}
+.addrgrid select{grid-column:1/-1}
+.off{max-width:560px;margin:80px auto;text-align:center;font:italic 20px/1.5 var(--serif);color:var(--muted)}
+.btn[disabled]{opacity:.55;cursor:default}
+.bill td small{display:block;font:13px var(--sans);color:var(--muted)}
+@media (max-width:560px){.seg.three{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<!-- placeholder paintings -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16213A"/><stop offset=".42" stop-color="#3E4D6B"/><stop offset=".62" stop-color="#8A97AE"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6D7F96"/><stop offset=".34" stop-color="#E7B9A0"/><stop offset=".5" stop-color="#F3DDC4"/></linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EFE3CC"/><stop offset="1" stop-color="#E2C9A0"/></linearGradient>
+    <linearGradient id="ga1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111B31"/><stop offset="1" stop-color="#263A56"/></linearGradient><linearGradient id="ga2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E8FA6"/><stop offset="1" stop-color="#EBC3A8"/></linearGradient><linearGradient id="ga3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EFE3CC"/><stop offset="1" stop-color="#E3CDA6"/></linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E4E6E8"/><stop offset=".45" stop-color="#AEB3B8"/><stop offset=".55" stop-color="#C9CDD1"/><stop offset="1" stop-color="#9097A0"/></linearGradient>
+    <symbol id="m1" viewBox="0 0 120 170" preserveAspectRatio="none"><rect width="120" height="170" fill="url(#ga1)"/><g fill="#E9EEF5"><circle cx="14" cy="20" r="0.6"/><circle cx="30" cy="44" r="0.45"/><circle cx="98" cy="14" r="0.5"/><circle cx="108" cy="40" r="0.6"/><circle cx="22" cy="128" r="0.5"/><circle cx="100" cy="140" r="0.45"/><circle cx="88" cy="160" r="0.6"/><circle cx="12" cy="156" r="0.45"/><circle cx="40" cy="10" r="0.4"/><circle cx="84" cy="36" r="0.4"/></g><g stroke="#C8892E" stroke-width=".8" fill="none" stroke-linecap="round"><path d="M60 30 V52"/><path d="M60 116 V134"/><path d="M60 0 V8" opacity=".5"/><path d="M60 156 V170" opacity=".5"/></g><rect x="49" y="8" width="22" height="22" rx="3" fill="#1B2A44" stroke="#C8892E" stroke-width=".7"/><rect x="53" y="13.0" width="14" height="1.3" rx=".6" fill="#5C6E8E"/><rect x="53" y="17.2" width="10" height="1.3" rx=".6" fill="#5C6E8E"/><rect x="53" y="21.4" width="12" height="1.3" rx=".6" fill="#5C6E8E"/><rect x="49" y="134" width="22" height="22" rx="3" fill="#1B2A44" stroke="#C8892E" stroke-width=".7"/><rect x="53" y="139.0" width="14" height="1.3" rx=".6" fill="#5C6E8E"/><rect x="53" y="143.2" width="10" height="1.3" rx=".6" fill="#5C6E8E"/><rect x="53" y="147.4" width="12" height="1.3" rx=".6" fill="#5C6E8E"/><rect x="10" y="52" width="100" height="64" rx="4" fill="#F4EFE6" stroke="#C8892E" stroke-width=".8"/><circle cx="103" cy="116" r="5.2" fill="#C8892E"/><text x="103" y="118.3" text-anchor="middle" font-size="6.4" fill="#F4EFE6" font-family="Georgia,serif">₿</text></symbol>
+    <symbol id="m2" viewBox="0 0 120 170" preserveAspectRatio="none"><rect width="120" height="170" fill="url(#ga2)"/><g fill="#FFFFFF"><circle cx="14" cy="20" r="0.6"/><circle cx="30" cy="44" r="0.45"/><circle cx="98" cy="14" r="0.5"/><circle cx="108" cy="40" r="0.6"/><circle cx="22" cy="128" r="0.5"/><circle cx="100" cy="140" r="0.45"/><circle cx="88" cy="160" r="0.6"/><circle cx="12" cy="156" r="0.45"/><circle cx="40" cy="10" r="0.4"/><circle cx="84" cy="36" r="0.4"/></g><g stroke="#FFF3DF" stroke-width=".8" fill="none" stroke-linecap="round"><path d="M60 30 V52"/><path d="M60 116 V134"/><path d="M60 0 V8" opacity=".5"/><path d="M60 156 V170" opacity=".5"/></g><rect x="49" y="8" width="22" height="22" rx="3" fill="#5B6B80" stroke="#FFF3DF" stroke-width=".7"/><rect x="53" y="13.0" width="14" height="1.3" rx=".6" fill="#A9B6C6"/><rect x="53" y="17.2" width="10" height="1.3" rx=".6" fill="#A9B6C6"/><rect x="53" y="21.4" width="12" height="1.3" rx=".6" fill="#A9B6C6"/><rect x="49" y="134" width="22" height="22" rx="3" fill="#5B6B80" stroke="#FFF3DF" stroke-width=".7"/><rect x="53" y="139.0" width="14" height="1.3" rx=".6" fill="#A9B6C6"/><rect x="53" y="143.2" width="10" height="1.3" rx=".6" fill="#A9B6C6"/><rect x="53" y="147.4" width="12" height="1.3" rx=".6" fill="#A9B6C6"/><rect x="10" y="52" width="100" height="64" rx="4" fill="#FBF6EE" stroke="#FFF3DF" stroke-width=".8"/><circle cx="103" cy="116" r="5.2" fill="#FFF3DF"/><text x="103" y="118.3" text-anchor="middle" font-size="6.4" fill="#FBF6EE" font-family="Georgia,serif">₿</text></symbol>
+    <symbol id="m3" viewBox="0 0 120 170" preserveAspectRatio="none"><rect width="120" height="170" fill="url(#ga3)"/><g fill="#C9744A"><circle cx="14" cy="20" r="0.6"/><circle cx="30" cy="44" r="0.45"/><circle cx="98" cy="14" r="0.5"/><circle cx="108" cy="40" r="0.6"/><circle cx="22" cy="128" r="0.5"/><circle cx="100" cy="140" r="0.45"/><circle cx="88" cy="160" r="0.6"/><circle cx="12" cy="156" r="0.45"/><circle cx="40" cy="10" r="0.4"/><circle cx="84" cy="36" r="0.4"/></g><g stroke="#7C3E33" stroke-width=".8" fill="none" stroke-linecap="round"><path d="M60 30 V52"/><path d="M60 116 V134"/><path d="M60 0 V8" opacity=".5"/><path d="M60 156 V170" opacity=".5"/></g><rect x="49" y="8" width="22" height="22" rx="3" fill="#B55B3A" stroke="#7C3E33" stroke-width=".7"/><rect x="53" y="13.0" width="14" height="1.3" rx=".6" fill="#E7B79B"/><rect x="53" y="17.2" width="10" height="1.3" rx=".6" fill="#E7B79B"/><rect x="53" y="21.4" width="12" height="1.3" rx=".6" fill="#E7B79B"/><rect x="49" y="134" width="22" height="22" rx="3" fill="#B55B3A" stroke="#7C3E33" stroke-width=".7"/><rect x="53" y="139.0" width="14" height="1.3" rx=".6" fill="#E7B79B"/><rect x="53" y="143.2" width="10" height="1.3" rx=".6" fill="#E7B79B"/><rect x="53" y="147.4" width="12" height="1.3" rx=".6" fill="#E7B79B"/><rect x="10" y="52" width="100" height="64" rx="4" fill="#FFFDF8" stroke="#7C3E33" stroke-width=".8"/><circle cx="103" cy="116" r="5.2" fill="#7C3E33"/><text x="103" y="118.3" text-anchor="middle" font-size="6.4" fill="#FFFDF8" font-family="Georgia,serif">₿</text></symbol>
+    <symbol id="scr" viewBox="0 0 38 38">
+      <rect width="38" height="38" rx="2" fill="#fff"/>
+      <path class="qrp" transform="translate(2 2)" fill="#1F2A24" d=""/>
+      <path d="M15 0 L36 0 Q38 0 38 2 L38 36 Q38 38 36 38 L2 38 Q0 38 0 36 L0 17 C4 15 6 18 9 13 C11 9 14 11 13 6 C12 3 15 2 15 0 Z" fill="url(#silver)"/>
+    </symbol>
+    <symbol id="ornm" viewBox="0 0 24 34">
+      <line x1="12" y1="0" x2="12" y2="8" stroke="#9C7A3C" stroke-width=".5"/>
+      <circle cx="12" cy="20" r="10" fill="none" stroke="#C8892E" stroke-width=".8"/>
+      <text x="12" y="24.2" text-anchor="middle" font-size="12" fill="#C8892E" font-family="Georgia,serif">₿</text>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="hero">
+  <div class="wrap">
+    <header>
+      <div class="brand">SatWire</div>
+      <div class="lang" role="group" aria-label="Sprache / Language">
+        <button type="button" data-set="de" aria-pressed="true">DE</button><button type="button" data-set="en" aria-pressed="false">EN</button>
+      </div>
+    </header>
+    <div class="hero-grid">
+      <div>
+        <p class="eyebrow" data-i="eyebrow"></p>
+        <h1 data-i="h1"></h1>
+        <p class="lead" data-i="lead"></p>
+        <a class="btn" href="#karte" data-i="cta"></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="env"><div class="flap"></div><div class="seal">₿</div></div>
+        <div class="face front"><div class="paint"><svg><use data-b="motif" href="#m1"/></svg></div><div class="fmsg"><span data-b="msg"></span></div><div class="cap" data-b="cap"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <section>
+    <h2 data-i="how"></h2>
+    <div class="steps">
+      <div><b>1</b><h3 data-i="s1t"></h3><p data-i="s1"></p></div>
+      <div><b>2</b><h3 data-i="s2t"></h3><p data-i="s2"></p></div>
+      <div><b>3</b><h3 data-i="s3t"></h3><p data-i="s3"></p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-i="ways"></h2>
+    <div class="opts">
+      <div class="opt"><span class="k">A</span><h3 data-i="at"></h3><ul><li data-i="a1"></li><li data-i="a2"></li><li data-i="a3"></li></ul><div class="price" data-i="priceA"></div></div>
+      <div class="opt"><span class="k">B</span><h3 data-i="bt"></h3><ul><li data-i="b1"></li><li data-i="b2"></li><li data-i="b3"></li></ul><div class="price" data-i="priceB"></div></div>
+    </div>
+  </section>
+
+  <section id="karte">
+    <h2 data-i="yourcard"></h2>
+    <div class="builder">
+      <div>
+        <div class="field">
+          <span class="lbl" data-i="f1"></span>
+          <div class="motifs">
+            <button type="button" data-motif="1" aria-pressed="true" aria-label="1"><svg><use href="#m1"/></svg></button>
+            <button type="button" data-motif="2" aria-pressed="false" aria-label="2"><svg><use href="#m2"/></svg></button>
+            <button type="button" data-motif="3" aria-pressed="false" aria-label="3"><svg><use href="#m3"/></svg></button>
+          </div>
+          <p class="hint" data-i="f1h"></p>
+        </div>
+        <div class="field">
+          <label for="msg" data-i="f2"></label>
+          <textarea id="msg" maxlength="280"></textarea>
+          <p class="hint"><span id="cnt">0</span> / 280</p>
+        </div>
+        <div class="field">
+          <span class="lbl" data-i="f3"></span>
+          <div class="chips" id="chips">
+            <button type="button" data-sats="25000" aria-pressed="false">25.000</button>
+            <button type="button" data-sats="50000" aria-pressed="true">50.000</button>
+            <button type="button" data-sats="100000" aria-pressed="false">100.000</button>
+            <button type="button" data-sats="250000" aria-pressed="false">250.000</button>
+          </div>
+          <div class="amt"><input id="sats" type="number" min="25000" step="1000" value="50000" aria-label="sats"><span>sats <span id="eur"></span></span></div>
+        </div>
+        <div class="field">
+          <span class="lbl" data-i="f4"></span>
+          <div class="seg">
+            <button type="button" data-mode="A" aria-pressed="true"><b data-i="at"></b><small data-i="as"></small></button>
+            <button type="button" data-mode="B" aria-pressed="false"><b data-i="bt"></b><small data-i="bs"></small></button>
+          </div>
+          <div class="addrgrid" id="addr">
+            <input class="full" type="text" id="a_name" data-ip="p_name" autocomplete="off">
+            <input class="full" type="text" id="a_street" data-ip="p_street" autocomplete="off">
+            <input type="text" id="a_zip" data-ip="p_zip" autocomplete="off">
+            <input type="text" id="a_city" data-ip="p_city" autocomplete="off">
+            <select id="a_country" aria-label="Land / Country"></select>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl" data-i="f5"></span>
+          <div class="seg">
+            <button type="button" data-act="now" aria-pressed="true"><b data-i="act_now"></b><small data-i="act_now_s"></small></button>
+            <button type="button" data-act="date" aria-pressed="false"><b data-i="act_date"></b><small data-i="act_date_s"></small></button>
+          </div>
+          <div class="amt" id="actdate" hidden><input type="date" id="actd" style="max-width:200px"></div>
+        </div>
+        <div class="field">
+          <span class="lbl" data-i="f6"></span>
+          <div class="chips" id="months">
+            <button type="button" data-months="1" aria-pressed="false" data-i="m1"></button>
+            <button type="button" data-months="3" aria-pressed="false" data-i="m3"></button>
+            <button type="button" data-months="6" aria-pressed="false" data-i="m6"></button>
+            <button type="button" data-months="12" aria-pressed="true" data-i="m12"></button>
+          </div>
+          <p class="hint" data-i="f6h"></p>
+        </div>
+        <div class="field">
+          <span class="lbl" data-i="f7"></span>
+          <div class="seg three" id="feesel">
+            <button type="button" data-fee="lo" aria-pressed="true"><b data-i="fee_lo"></b><small data-b="fee_lo"></small></button>
+            <button type="button" data-fee="mid" aria-pressed="false"><b data-i="fee_mid"></b><small data-b="fee_mid"></small></button>
+            <button type="button" data-fee="hi" aria-pressed="false"><b data-i="fee_hi"></b><small data-b="fee_hi"></small></button>
+          </div>
+          <p class="hint" data-i="f7h"></p>
+        </div>
+      </div>
+
+      <div class="preview">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="front" aria-selected="true" data-i="t_front"></button>
+          <button type="button" role="tab" data-tab="back" aria-selected="false" data-i="t_back"></button>
+          <button type="button" role="tab" data-tab="env" aria-selected="false" data-i="t_env"></button>
+        </div>
+        <div class="stage">
+          <div class="face front" data-pane="front"><div class="paint"><svg><use data-b="motif" href="#m1"/></svg></div><div class="fmsg"><span data-b="msg"></span></div><div class="cap" data-b="cap"></div></div>
+          <div class="face back" data-pane="back" hidden><svg class="orn" viewBox="0 0 24 34"><use href="#ornm"/></svg><div class="how"><b data-i="h_t"></b><span data-i="h_1"></span><span data-i="h_2"></span><span data-i="h_3"></span></div><svg class="scratch" viewBox="0 0 38 38"><use href="#scr"/></svg><div class="url">satwire.io</div></div>
+          <div class="env" data-pane="env" hidden><div class="stamp"></div><div class="addr" data-b="addr"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-i="arrives"></h2>
+    <div class="arrive" id="arrive">
+      <div class="face front"><div class="paint"><svg><use data-b="motif" href="#m1"/></svg></div><div class="fmsg"><span data-b="msg"></span></div><div class="cap" data-b="cap"></div></div>
+      <div class="face back"><svg class="orn" viewBox="0 0 24 34"><use href="#ornm"/></svg><div class="how"><b data-i="h_t"></b><span data-i="h_1"></span><span data-i="h_2"></span><span data-i="h_3"></span></div><svg class="scratch" viewBox="0 0 38 38"><use href="#scr"/></svg><div class="url">satwire.io</div></div>
+      <div class="env" id="arrive-env"><div class="stamp"></div><div class="addr" data-b="addr"></div></div>
+    </div>
+    <div class="bill">
+      <span class="lbl" data-i="paysel"></span>
+      <div class="seg" id="paysel">
+        <button type="button" data-pay="btc" aria-pressed="true"><b data-i="p_btc"></b><small data-i="p_btc_s"></small></button>
+        <button type="button" data-pay="split" aria-pressed="false"><b data-i="p_split"></b><small data-i="p_split_s"></small></button>
+      </div>
+      <span class="lbl" data-i="railsel" id="raillbl"></span>
+      <div class="seg" id="railsel">
+        <button type="button" data-rail="onchain" aria-pressed="true"><b data-i="rail_on"></b><small data-i="rail_on_s"></small></button>
+        <button type="button" data-rail="lightning" aria-pressed="false"><b data-i="rail_ln"></b><small data-i="rail_ln_s"></small></button>
+      </div>
+      <table><tbody>
+        <tr><td data-i="r_gift"></td><td><span data-b="sats"></span> sats</td></tr>
+        <tr><td data-b="r_card"></td><td data-b="cardprice"></td></tr>
+        <tr id="shiprow"><td data-i="r_ship"></td><td data-b="ship"></td></tr>
+        <tr><td><span data-i="r_reserve"></span><small data-i="r_reserve_s"></small></td><td data-b="reserve"></td></tr>
+        <tr class="tot"><td data-i="total"></td><td data-b="total"></td></tr>
+      </tbody></table>
+      <p class="err" id="err" hidden></p>
+      <button class="btn" type="button" id="paybtn" data-i="pay"></button>
+      <p class="hint" data-i="payh"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-i="faq"></h2>
+    <details><summary data-i="q1"></summary><p data-i="a_1"></p></details>
+    <details><summary data-i="q2"></summary><p data-i="a_2"></p></details>
+    <details><summary data-i="q3"></summary><p data-i="a_3"></p></details>
+  </section>
+
+  <footer>SatWire · satwire.io</footer>
+</div>
+
+<script>
+(function(){
+  var T={
+    de:{draft:'Entwurf',eyebrow:'Weihnachten 2026',h1:'Bitcoin, als Brief verschenkt.',
+      lead:'Ein Gemälde mit deinen Worten und echtem Bitcoin zum Freirubbeln.',cta:'Karte gestalten',
+      how:'So funktioniert es',s1t:'Du gestaltest',s1:'Motiv wählen, Nachricht schreiben, Betrag festlegen.',
+      s2t:'Die Karte kommt an',s2:'Per Post von uns, oder du druckst sie selbst.',
+      s3t:'Rubbeln, scannen, fertig',s3:'Das Bitcoin landet in der eigenen Wallet. Deine Nachricht steht dann für immer in der Blockchain.',
+      ways:'Zwei Wege',at:'Wir verschicken',a1:'Gedruckt auf schwerem Papier',a2:'Dunkler Umschlag mit Siegel',a3:'Per Post in ganz Europa',
+      bt:'Selbst drucken',b1:'Sofort als PDF',b2:'Auf A4 oder A5 drucken',b3:'Auch am 24. Dezember noch rechtzeitig',tbd:'Preis folgt',
+      yourcard:'Deine Karte',f1:'1 · Motiv',f1h:'Platzhalter. Die echten Gemälde folgen.',f2:'2 · Nachricht',f3:'3 · Betrag',f4:'4 · Versand',f5:'5 · Einlösbar ab',act_now:'Sofort',act_now_s:'Sobald die Karte da ist',act_date:'Ab einem Datum',act_date_s:'Zum Beispiel an Heiligabend',
+      as:'Karte und Umschlag per Post',bs:'Karte als PDF',p_name:'Name des Empfängers',p_street:'Straße und Hausnummer',p_zip:'PLZ',p_city:'Ort',
+      t_front:'Vorderseite',t_back:'Rückseite',t_env:'Umschlag',h_t:'So löst du dein Geschenk ein',h_1:'1 · Feld freirubbeln',h_2:'2 · QR-Code scannen',h_3:'3 · Wallet wählen, fertig',
+      arrives:'Das kommt an',r_gift:'Bitcoin-Geschenk',r_cardA:'Karte und Umschlag',r_cardB:'Karte als PDF',r_fee:'Netzwerkgebühr',r_feev:'beim Bezahlen',
+      pay:'Weiter zur Zahlung',payh:'Im Entwurf noch ohne Funktion.',paysel:'Bezahlen',p_btc:'Alles mit Bitcoin',p_btc_s:'Eine Zahlung, Lightning oder on-chain',p_split:'Karte per Kreditkarte',p_split_s:'Das Geschenk danach mit Bitcoin',r_ship:'Versand (Europa)',priceA:'15 € + 2,50 € Versand',priceB:'5 €',total:'Gesamt',plusship:' + Versand',bycard:' per Karte',
+      faq:'Fragen',q1:'Braucht der Beschenkte Vorwissen?',a_1:'Nein. Code freirubbeln, scannen und drei Schritten folgen.',
+      q2:'Ist das echtes Bitcoin?',a_2:'Ja. Es landet in der eigenen Wallet, über Lightning oder on-chain.',
+      q3:'Was, wenn niemand das Geschenk einlöst?',a_3:'Nach 12 Monaten geht das Bitcoin an dich zurück.',
+      cap:'Winterlicht · gemalt von …',msg:'Lieber Max,\n\nfrohe Weihnachten! Ein kleines Stück Bitcoin von mir. Diese Zeilen bleiben für immer in der Blockchain.\n\nDein Bruder',
+      addr:'Max Mustermann\nMusterstraße 1\n12345 Musterstadt',approx:'≈ '},
+    en:{draft:'Draft',eyebrow:'Christmas 2026',h1:'Bitcoin, given as a letter.',
+      lead:'A painting that carries your words and real bitcoin under a scratch-off.',cta:'Create your card',
+      how:'How it works',s1t:'You create',s1:'Pick a painting, write your message, choose the amount.',
+      s2t:'The card arrives',s2:'Posted by us, or printed by you.',
+      s3t:'Scratch, scan, done',s3:'The bitcoin lands in their own wallet. Your message then stays on the blockchain forever.',
+      ways:'Two ways',at:'We post it',a1:'Printed on heavy paper',a2:'Dark envelope with a seal',a3:'By post, anywhere in Europe',
+      bt:'Print it yourself',b1:'Instantly, as a PDF',b2:'Print on A4 or A5',b3:'Still in time on 24 December',tbd:'Price to follow',
+      yourcard:'Your card',f1:'1 · Painting',f1h:'Placeholders. The real paintings will follow.',f2:'2 · Message',f3:'3 · Amount',f4:'4 · Delivery',f5:'5 · Redeemable from',act_now:'Right away',act_now_s:'As soon as the card arrives',act_date:'From a date',act_date_s:'On Christmas Eve, for example',
+      as:'Card and envelope by post',bs:'Card as a PDF',p_name:'Recipient’s name',p_street:'Street and number',p_zip:'Postcode',p_city:'City',
+      t_front:'Front',t_back:'Back',t_env:'Envelope',h_t:'How to redeem your gift',h_1:'1 · Scratch the field',h_2:'2 · Scan the QR code',h_3:'3 · Choose a wallet, done',
+      arrives:'This is what arrives',r_gift:'Bitcoin gift',r_cardA:'Card and envelope',r_cardB:'Card as a PDF',r_fee:'Network fee',r_feev:'at checkout',
+      pay:'Continue to payment',payh:'Not active in this draft.',paysel:'Payment',p_btc:'All in bitcoin',p_btc_s:'One payment, Lightning or on-chain',p_split:'Card by credit card',p_split_s:'Then the gift in bitcoin',r_ship:'Postage (Europe)',priceA:'€15 + €2.50 postage',priceB:'€5',total:'Total',plusship:' + postage',bycard:' by card',
+      faq:'Questions',q1:'Does the recipient need to know Bitcoin?',a_1:'No. Scratch the code, scan it and follow three steps.',
+      q2:'Is it real bitcoin?',a_2:'Yes. It lands in their own wallet, over Lightning or on-chain.',
+      q3:'What if nobody claims the gift?',a_3:'After 12 months the bitcoin goes back to you.',
+      cap:'Winter Light · painted by …',msg:'Dear Max,\n\nMerry Christmas! A small piece of bitcoin from me. These words will stay on the blockchain forever.\n\nYour brother',
+      addr:'Max Mustermann\n1 Sample Street\n12345 Sampletown',approx:'≈ '}
+  };
+  var X={
+    de:{f6:'6 · Gültig für',m1:'1 Monat',m3:'3 Monate',m6:'6 Monate',m12:'12 Monate',
+      f6h:'Danach funktioniert der Code nicht mehr. Du holst das Geschenk dann über deine Bestellseite zurück.',
+      f7:'7 · Gebührenreserve',fee_lo:'Sparsam',fee_mid:'Normal',fee_hi:'Eilig',
+      f7h:'Bezahlt die Netzwerkgebühr, wenn das Geschenk eingelöst wird. Sie wird nie vom Geschenk abgezogen. Bei vollem Netz kann „Sparsam“ beim Einlösen länger dauern.',
+      railsel:'Bitcoin bezahlen über',rail_on:'On-chain',rail_on_s:'Normale Bitcoin-Überweisung',rail_ln:'Lightning',rail_ln_s:'In Sekunden',
+      r_reserve:'Gebührenreserve',r_reserve_s:'für das Einlösen',p_country:'Land',
+      need_msg:'Bitte schreib zuerst eine Nachricht.',need_addr:'Bitte fülle die Adresse vollständig aus.',need_date:'Bitte wähle ein Datum.',
+      off:'Die Geschenkkarten sind gerade nicht verfügbar.',busy:'Einen Moment …',fail:'Das hat nicht geklappt. Bitte versuch es noch einmal.',
+      payh:'Danach siehst du die Zahlung und bekommst den Link zu deiner Bestellung. Bewahre ihn gut auf: Nur damit kannst du das Geschenk sperren oder zurückholen.',
+      b1:'Sofort zum Ausdrucken',bs:'Karte zum Selbstdrucken',r_cardB:'Karte zum Selbstdrucken',r_feev:'',
+      a_3:'Solange es nicht eingelöst ist, kannst du es jederzeit sperren und zurückholen. Nach Ablauf der Gültigkeit funktioniert der Code nicht mehr.',
+      p_btc_s:'Eine Zahlung für Geschenk und Karte',p_split_s:'Das Geschenk zahlst du mit Bitcoin',satvb:' sat/vB'},
+    en:{f6:'6 · Valid for',m1:'1 month',m3:'3 months',m6:'6 months',m12:'12 months',
+      f6h:'After that the code stops working. You then take the gift back from your order page.',
+      f7:'7 · Fee reserve',fee_lo:'Economy',fee_mid:'Normal',fee_hi:'Fast',
+      f7h:'Pays the network fee when the gift is redeemed. It never comes out of the gift. When the network is busy, “Economy” can take longer at redemption.',
+      railsel:'Pay the bitcoin over',rail_on:'On-chain',rail_on_s:'An ordinary bitcoin transfer',rail_ln:'Lightning',rail_ln_s:'In seconds',
+      r_reserve:'Fee reserve',r_reserve_s:'for redeeming',p_country:'Country',
+      need_msg:'Please write a message first.',need_addr:'Please fill in the whole address.',need_date:'Please pick a date.',
+      off:'The gift cards are not available right now.',busy:'One moment …',fail:'That did not work. Please try again.',
+      payh:'Next you will see the payment and get the link to your order. Keep it safe: it is the only way to lock the gift or take it back.',
+      b1:'Ready to print at once',bs:'Card to print yourself',r_cardB:'Card to print yourself',r_feev:'',
+      a_3:'Until it is redeemed you can lock it and take it back at any time. After its validity ends the code stops working.',
+      p_btc_s:'One payment for gift and card',p_split_s:'You pay the gift in bitcoin',satvb:' sat/vB'}
+  };
+  ['de','en'].forEach(function(l){for(var k in X[l])T[l][k]=X[l][k]});
+
+  var S={lang:'de',motif:1,msg:'',sats:50000,mode:'A',tab:'front',eur:null,pay:'btc',rail:'onchain',act:'now',months:12,fee:'lo',cfg:null,quote:null,err:null,busy:false};
+  var $=function(s,r){return (r||document).querySelector(s)}, $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+  try{var saved=localStorage.getItem('sw_xmas_lang');if(saved==='de'||saved==='en')S.lang=saved}catch(e){}
+
+  // placeholder QR pattern
+  (function(){
+    var N=25,s=34/N,seed=7,d='';
+    function rnd(){seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff}
+    function fin(i,j,cx,cy){i-=cx;j-=cy;if(i<-1||j<-1||i>7||j>7)return null;if(i<0||j<0||i>6||j>6)return false;return i===0||i===6||j===0||j===6||(i>=2&&i<=4&&j>=2&&j<=4)}
+    for(var i=0;i<N;i++)for(var j=0;j<N;j++){
+      var f=fin(i,j,0,0); if(f===null)f=fin(i,j,N-7,0); if(f===null)f=fin(i,j,0,N-7);
+      var on=f===null?rnd()<.48:f;
+      if(on)d+='M'+(i*s).toFixed(2)+' '+(j*s).toFixed(2)+'h'+s.toFixed(2)+'v'+s.toFixed(2)+'h-'+s.toFixed(2)+'z';
+    }
+    $$('.qrp').forEach(function(p){p.setAttribute('d',d)});
+  })();
+
+  function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, S.lang==='de'?'.':',')}
+  function eur(cents){var n=cents/100;return S.lang==='de'?n.toFixed(2).replace('.',',')+' €':'€'+n.toFixed(2)}
+  function feeRate(){
+    var c=S.cfg||{minFeeRate:2,maxFeeRate:500,defaultFeeRate:2};
+    var lo=Math.max(c.minFeeRate,2), v=S.fee==='hi'?30:S.fee==='mid'?10:lo;
+    return Math.min(Math.max(v,c.minFeeRate),c.maxFeeRate);
+  }
+  function body(){
+    var o={message:S.msg,giftSats:S.sats,feeRate:feeRate(),cardOption:S.mode,motif:String(S.motif),lang:S.lang,expiryMonths:S.months,
+      cardPayment:S.pay==='btc'?'bitcoin':'stripe',paymentMethod:S.rail};
+    if(S.act==='date'&&$('#actd').value)o.redeemableFrom=$('#actd').value;
+    if(S.mode==='A')o.shipping={name:$('#a_name').value,line1:$('#a_street').value,line2:'',postcode:$('#a_zip').value,city:$('#a_city').value,country:$('#a_country').value};
+    return o;
+  }
+  function render(){
+    var t=T[S.lang];
+    document.documentElement.lang=S.lang;
+    $$('[data-i]').forEach(function(e){e.textContent=t[e.getAttribute('data-i')]});
+    $$('[data-ip]').forEach(function(e){e.placeholder=t[e.getAttribute('data-ip')]});
+    $$('.lang button').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-set')===S.lang)});
+    $$('[data-b="motif"]').forEach(function(u){u.setAttribute('href','#m'+S.motif)});
+    $$('[data-b="cap"]').forEach(function(e){e.textContent=t.cap});
+    $$('[data-b="msg"]').forEach(function(e){e.textContent=S.msg||t.msg;e.parentNode.classList.toggle('long',(S.msg||t.msg).length>170)});
+    $('#msg').placeholder=t.msg; $('#cnt').textContent=Array.from(S.msg).length;
+    var a=[$('#a_name').value,$('#a_street').value,($('#a_zip').value+' '+$('#a_city').value).trim()].filter(Boolean).join('\n');
+    $$('[data-b="addr"]').forEach(function(e){e.textContent=a||t.addr});
+    $$('[data-b="sats"]').forEach(function(e){e.textContent=fmt(S.sats)});
+    $$('[data-b="r_card"]').forEach(function(e){e.textContent=S.mode==='A'?t.r_cardA:t.r_cardB});
+    $('#eur').textContent=S.eur?'· '+t.approx+Math.round(S.sats/1e8*S.eur).toLocaleString(S.lang)+' €':'';
+    $$('#chips button').forEach(function(b){b.setAttribute('aria-pressed',+b.getAttribute('data-sats')===S.sats)});
+    $$('.motifs button').forEach(function(b){b.setAttribute('aria-pressed',+b.getAttribute('data-motif')===S.motif)});
+    $$('.seg button[data-mode]').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-mode')===S.mode)});
+    $$('[data-act]').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-act')===S.act)});$('#actdate').hidden=S.act!=='date';
+    $$('#months button').forEach(function(b){b.setAttribute('aria-pressed',+b.getAttribute('data-months')===S.months)});
+    $$('#feesel button').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-fee')===S.fee)});
+    ['lo','mid','hi'].forEach(function(k){var keep=S.fee;S.fee=k;var r=feeRate();S.fee=keep;$$('[data-b="fee_'+k+'"]').forEach(function(e){e.textContent=r+t.satvb})});
+    $$('#paysel button').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-pay')===S.pay)});
+    $$('#railsel button').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-rail')===S.rail)});
+    var c=S.cfg, A=S.mode==='A', btc=S.pay==='btc', q=S.quote;
+    var canCard=!!(c&&c.cardPayments&&c.cardPayments.indexOf('stripe')>=0), canLn=!!(c&&c.lightning);
+    $('[data-pay="split"]').hidden=!canCard; if(!canCard&&S.pay!=='btc')S.pay='btc';
+    $('[data-rail="lightning"]').hidden=!canLn; if(!canLn&&S.rail!=='onchain')S.rail='onchain';
+    $('#railsel').hidden=!canLn; $('#raillbl').hidden=!canLn;
+    var cardC=c?c.cardEurCents[S.mode]:(A?1500:500), shipC=A?(c?c.shippingEurCents:250):0;
+    $('#shiprow').hidden=!A;
+    function split(cents){ // the card and the postage, in the quote's own proportion
+      if(!btc||!q||!q.cardSats)return eur(cents);
+      var part=Math.round(q.cardSats*cents/(cardC+shipC));
+      return eur(cents)+' · '+t.approx+fmt(part)+' sats';
+    }
+    $$('[data-b="cardprice"]').forEach(function(e){e.textContent=split(cardC)});
+    $$('[data-b="ship"]').forEach(function(e){e.textContent=split(shipC)});
+    $$('[data-b="reserve"]').forEach(function(e){e.textContent=q?fmt(q.reserveSats)+' sats':'…'});
+    var tot='…';
+    if(q) tot=btc?fmt(q.requiredAmountSatoshis)+' sats':eur(cardC+shipC)+t.bycard+' + '+fmt(q.requiredAmountSatoshis)+' sats';
+    $$('[data-b="total"]').forEach(function(e){e.textContent=tot});
+    $('#addr').hidden=!A; $('#arrive-env').hidden=!A; $('#arrive').classList.toggle('noenv',!A);
+    $('[data-tab="env"]').hidden=!A; if(!A&&S.tab==='env')S.tab='front';
+    $$('.tabs button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-tab')===S.tab)});
+    $$('[data-pane]').forEach(function(p){p.hidden=p.getAttribute('data-pane')!==S.tab});
+    var err=$('#err'); err.hidden=!S.err; err.textContent=S.err||'';
+    var btn=$('#paybtn'); btn.disabled=S.busy||!c; btn.textContent=S.busy?t.busy:t.pay;
+  }
+
+  // The price comes from the server, for exactly what would be ordered. Nothing is
+  // created by asking; the newest answer wins.
+  var quoteTimer=null, quoteSeq=0;
+  function requote(){
+    S.quote=null; render();
+    clearTimeout(quoteTimer);
+    quoteTimer=setTimeout(function(){
+      var b=body(), seq=++quoteSeq;
+      if(!b.message.trim())b.message='…';              // a price can be shown before a word is written
+      if(b.shipping&&!(b.shipping.name&&b.shipping.line1&&b.shipping.postcode&&b.shipping.city))b.shipping={name:'-',line1:'-',line2:'',postcode:'-',city:'-',country:b.shipping.country};
+      fetch('/api/christmas/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
+        .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})})
+        .then(function(x){if(seq!==quoteSeq)return; if(x.ok){S.quote=x.j;S.err=null}else{S.quote=null;S.err=x.j&&x.j.error||T[S.lang].fail} render()})
+        .catch(function(){if(seq===quoteSeq){S.err=T[S.lang].fail;render()}});
+    },350);
+  }
+  function order(){
+    var t=T[S.lang], b=body();
+    if(!b.message.trim()){S.err=t.need_msg;render();$('#msg').focus();return}
+    if(S.mode==='A'&&!(b.shipping.name.trim()&&b.shipping.line1.trim()&&b.shipping.postcode.trim()&&b.shipping.city.trim())){S.err=t.need_addr;S.tab='env';render();return}
+    if(S.act==='date'&&!b.redeemableFrom){S.err=t.need_date;render();return}
+    S.busy=true;S.err=null;render();
+    fetch('/api/christmas/gift',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
+      .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})})
+      .then(function(x){
+        if(!x.ok){S.busy=false;S.err=x.j&&x.j.error||t.fail;render();return}
+        // The order link is the giver's only key. Kept in this browser too, so the order
+        // page finds it again after the detour to the card payment.
+        try{var list=JSON.parse(localStorage.getItem('sw_xmas_orders')||'[]');list.unshift({t:x.j.orderToken,at:Date.now(),sats:x.j.giftSats});localStorage.setItem('sw_xmas_orders',JSON.stringify(list.slice(0,20)))}catch(e){}
+        location.href='/christmas/order#'+x.j.orderToken;
+      })
+      .catch(function(){S.busy=false;S.err=t.fail;render()});
+  }
+  function on(sel,ev,fn){$$(sel).forEach(function(e){e.addEventListener(ev,fn)})}
+  on('.lang button','click',function(){S.lang=this.getAttribute('data-set');try{localStorage.setItem('sw_xmas_lang',S.lang)}catch(e){}render()});
+  on('.motifs button','click',function(){S.motif=+this.getAttribute('data-motif');S.tab='front';render()});
+  on('#msg','input',function(){S.msg=this.value;S.tab='front';requote()});
+  on('#msg','focus',function(){S.tab='front';render()});
+  on('#chips button','click',function(){S.sats=+this.getAttribute('data-sats');$('#sats').value=S.sats;requote()});
+  on('#sats','input',function(){S.sats=Math.max(0,Math.floor(+this.value||0));requote()});
+  on('.seg button[data-mode]','click',function(){S.mode=this.getAttribute('data-mode');if(S.mode==='A')S.tab='env';requote()});
+  on('[data-act]','click',function(){S.act=this.getAttribute('data-act');requote()});
+  on('#actd','change',function(){requote()});
+  on('#months button','click',function(){S.months=+this.getAttribute('data-months');requote()});
+  on('#feesel button','click',function(){S.fee=this.getAttribute('data-fee');requote()});
+  on('#addr input','input',function(){S.tab='env';render()});
+  on('#addr input','focus',function(){S.tab='env';render()});
+  on('#a_country','change',function(){requote()});
+  on('#paysel button','click',function(){S.pay=this.getAttribute('data-pay');requote()});
+  on('#railsel button','click',function(){S.rail=this.getAttribute('data-rail');requote()});
+  on('.tabs button','click',function(){S.tab=this.getAttribute('data-tab');render()});
+  on('#paybtn','click',order);
+  var q=(location.search.match(/[?&]lang=(de|en)/)||[])[1]; if(q)S.lang=q;
+  var d=new Date(), iso=function(x){return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2)};
+  var tomorrow=new Date(d.getTime()+86400000), eve=new Date(d.getFullYear(),11,24);
+  $('#actd').min=iso(tomorrow); $('#actd').value=iso(eve>tomorrow?eve:tomorrow);
+  render();
+  fetch('/api/christmas/config').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(c){
+    S.cfg=c; S.eur=c.eurPerBtc||null;
+    $('#sats').min=c.minSats; $('#sats').max=c.maxSats; $('#msg').maxLength=c.messageMaxChars*2;
+    var names=typeof Intl!=='undefined'&&Intl.DisplayNames?new Intl.DisplayNames([S.lang],{type:'region'}):null;
+    $('#a_country').innerHTML=''; c.shipCountries.map(function(k){return {k:k,n:names?names.of(k):k}}).sort(function(a,b){return a.n.localeCompare(b.n)}).forEach(function(o){
+      var e=document.createElement('option');e.value=o.k;e.textContent=o.n;if(o.k==='AT')e.selected=true;$('#a_country').appendChild(e)});
+    requote();
+  }).catch(function(){
+    var m=document.createElement('p');m.className='off';m.textContent=T[S.lang].off;
+    var k=$('#karte');k.parentNode.insertBefore(m,k);S.err=T[S.lang].off;render();
+  });
+})();
+</script>
+</body>
+</html>

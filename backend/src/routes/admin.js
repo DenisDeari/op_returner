@@ -5,6 +5,7 @@ const { dbGet, dbAll, dbRun } = require('../db_utils');
 const { deleteRequest, fulfillRequest } = require('../request_service');
 const { attemptRefund, OPERATOR_REFUNDABLE_STATUSES, GIFT_REFUNDABLE_STATUSES } = require('../refund');
 const gifts = require('../gifts');
+const qr = require('../qr');
 const giftClaims = require('../gift_claims');
 const { computeAlerts } = require('../alerts');
 const { requireAdmin } = require('./auth');
@@ -584,6 +585,145 @@ function createAdminRouter(db, rootNode, config) {
         if (result.needsConfirmation) body.needsConfirmation = result.needsConfirmation;
         return res.status(result.status || 400).json(body);
     };
+
+    /**
+     * GET /api/admin/gifts — every gift order that has been paid for in any part, newest
+     * first, with what the operator has to do about it. Never a claim code and never an
+     * order link: those are in the print view below, one gift at a time.
+     */
+    router.get('/gifts', protect, async (req, res) => {
+        try {
+            const rows = await dbAll(
+                db,
+                `SELECT g.*, r.status AS requestStatus, r.message AS requestMessage, r.paymentMethod AS requestPaymentMethod,
+                        r.paymentTxId, r.paymentReceivedSatoshis, r.requiredAmountSatoshis, r.opReturnTxId, r.refundTxId,
+                        r.archivedAt, r.failureReason, r.feeRate
+                 FROM gifts g JOIN requests r ON r.id = g.requestId
+                 WHERE r.paymentTxId IS NOT NULL OR g.cardPaidAt IS NOT NULL
+                 ORDER BY g.createdAt DESC LIMIT 500`
+            );
+            res.json(rows.map((g) => {
+                const request = {
+                    id: g.requestId, status: g.requestStatus, archivedAt: g.archivedAt, paymentTxId: g.paymentTxId,
+                    paymentReceivedSatoshis: g.paymentReceivedSatoshis, requiredAmountSatoshis: g.requiredAmountSatoshis,
+                };
+                const printable = gifts.isPrintable(g, request);
+                return {
+                    requestId: g.requestId,
+                    state: gifts.giftState(g, request),
+                    requestStatus: g.requestStatus,
+                    createdAt: g.createdAt,
+                    cardOption: g.cardOption,
+                    motif: g.motif,
+                    lang: g.lang,
+                    message: g.requestMessage,
+                    giftSats: g.giftSats,
+                    paymentMethod: g.requestPaymentMethod || 'onchain',
+                    cardPayment: g.cardPayment,
+                    cardPaid: !!g.cardPaidAt,
+                    cardEurCents: g.cardEurCents + g.shippingEurCents,
+                    heldAt: g.heldAt,
+                    redeemableFrom: g.redeemableFrom,
+                    expiresAt: g.expiresAt,
+                    locked: !!g.lockedAt,
+                    claimedAt: g.claimedAt,
+                    claimMethod: g.claimMethod,
+                    returnedAt: g.returnedAt,
+                    payoutFailure: g.payoutFailure,
+                    failureReason: g.failureReason,
+                    opReturnTxId: g.opReturnTxId,
+                    refundTxId: g.refundTxId,
+                    printable,
+                    postedAt: g.postedAt,
+                    // The one thing on this list that is a job: a posted card, both parts
+                    // paid, not yet in the post.
+                    toPost: g.cardOption === 'A' && printable && !g.postedAt,
+                    shipping: g.cardOption === 'A' && !g.shipRedactedAt ? {
+                        name: g.shipName, line1: g.shipLine1, line2: g.shipLine2,
+                        postcode: g.shipPostcode, city: g.shipCity, country: g.shipCountry,
+                    } : null,
+                };
+            }));
+        } catch (error) {
+            console.error('Error listing gifts:', error);
+            res.status(500).json({ error: 'Could not list the gifts.' });
+        }
+    });
+
+    /**
+     * GET /api/admin/gifts/:requestId/print — what the operator prints for a card: the
+     * message, the motif, the claim link and its QR code, and where to post it. Only while
+     * the gift can be redeemed; a card printed for a gift that is gone would be a lie.
+     */
+    router.get('/gifts/:requestId/print', protect, async (req, res) => {
+        try {
+            if (!config.CHRISTMAS_CONFIGURED) return res.status(409).json({ error: 'GIFT_CODE_SECRET is not configured: no code can be derived.' });
+            const found = await giftClaims.loadByRequestId(db, req.params.requestId);
+            if (!found) return res.status(404).json({ error: 'Gift not found.' });
+            if (!gifts.isPrintable(found.gift, found.request)) {
+                return res.status(409).json({ error: 'This gift cannot be printed: it is not fully paid, or it has been redeemed or taken back.' });
+            }
+            const view = gifts.printView(found.gift, found.request, config);
+            const g = found.gift;
+            res.setHeader('Cache-Control', 'no-store');
+            res.json({
+                ...view,
+                requestId: found.request.id,
+                qrSvg: qr.toSvg(view.claimUrl, { ecc: 'Q' }),
+                postedAt: g.postedAt,
+                shipping: g.cardOption === 'A' && !g.shipRedactedAt ? {
+                    name: g.shipName, line1: g.shipLine1, line2: g.shipLine2,
+                    postcode: g.shipPostcode, city: g.shipCity, country: g.shipCountry,
+                } : null,
+            });
+        } catch (error) {
+            console.error('Error building gift print view:', error.message);
+            res.status(500).json({ error: 'Could not load the card.' });
+        }
+    });
+
+    /**
+     * POST /api/admin/gifts/:requestId/posted  { posted: true|false }
+     *
+     * The operator put the card in the post — or marks that as a mistake. Only a posted
+     * card (option A), and only once both parts are paid: a card must not go out for a
+     * gift that is not there.
+     */
+    router.post('/gifts/:requestId/posted', protect, async (req, res) => {
+        try {
+            const posted = (req.body || {}).posted;
+            if (posted !== true && posted !== false) return res.status(400).json({ error: 'posted must be true or false.' });
+            const found = await giftClaims.loadByRequestId(db, req.params.requestId);
+            if (!found) return res.status(404).json({ error: 'Gift not found.' });
+            const { gift, request } = found;
+            if (gift.cardOption !== 'A') return res.status(409).json({ error: 'This card is printed by its giver; there is nothing to post.' });
+            if (!posted) {
+                // Not once the address has been cleared: there is nothing left to post it to,
+                // and an un-posted card would sit on the to-do list for ever.
+                const undone = await dbRun(db, 'UPDATE gifts SET postedAt = NULL WHERE id = ? AND postedAt IS NOT NULL AND shipRedactedAt IS NULL', [gift.id]);
+                if (undone.changes === 1) requestEvents.record(db, request.id, requestEvents.KINDS.GIFT_POSTED, 'operator: NOT posted after all');
+                const now = await dbGet(db, 'SELECT postedAt FROM gifts WHERE id = ?', [gift.id]);
+                return res.json({ success: true, postedAt: now ? now.postedAt : null });
+            }
+            const now = new Date().toISOString();
+            const write = await dbRun(
+                db,
+                `UPDATE gifts SET postedAt = ?
+                 WHERE id = ? AND cardOption = 'A' AND postedAt IS NULL AND cardPaidAt IS NOT NULL AND heldAt IS NOT NULL`,
+                [now, gift.id]
+            );
+            if (write.changes !== 1) {
+                const fresh = await dbGet(db, 'SELECT postedAt FROM gifts WHERE id = ?', [gift.id]);
+                if (fresh && fresh.postedAt) return res.json({ success: true, postedAt: fresh.postedAt });
+                return res.status(409).json({ error: 'This card cannot be marked as posted: the gift or the card is not paid for yet.' });
+            }
+            requestEvents.record(db, request.id, requestEvents.KINDS.GIFT_POSTED, 'operator: card posted');
+            return res.json({ success: true, postedAt: now });
+        } catch (error) {
+            console.error('Error marking gift as posted:', error.message);
+            res.status(500).json({ error: 'Could not mark the card as posted.' });
+        }
+    });
 
     /** POST /api/admin/gifts/:requestId/resolve-payout  { outcome: 'paid'|'not_paid', paymentHash? } */
     router.post('/gifts/:requestId/resolve-payout', protect, async (req, res) => {

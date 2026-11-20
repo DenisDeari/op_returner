@@ -162,12 +162,13 @@ E-mail, server-side PDF, user accounts, automatic return at expiry (the giver pu
 |---|---|
 | 1. Hold | **Built and deployed 2026-11-20** (commit `0530afe`), switched off. Order, price, payment, hold, every guard |
 | 2. Claim and pull-back | **Built and deployed 2026-11-20**, switched off. Claim on-chain and over Lightning, lock, unlock, take back on both rails, the operator's three resolutions |
-| 3. Stripe | **Built and deployed 2026-11-20**, and not offered: it needs this service's own webhook secret (see *What the operator has to do*). Checkout for the card, the webhook as a doorbell, the page's own check when a webhook is lost. `christmas.js`: 412 assertions, 158 reintroduced bugs all caught |
-| 4. Pages | not started. `entwurf.html` is still a static draft that calls no API |
+| 3. Stripe | **Built and deployed 2026-11-20**, and not offered: it needs this service's own webhook secret (see *What the operator has to do*). Checkout for the card, the webhook as a doorbell, the page's own check when a webhook is lost |
+| 4. Pages | **Built and deployed 2026-11-20**, switched off. The shop (from the approved draft, with a live price), the order page, the print-at-home card, the redeem page `/g`, the operator's gift list with print and "posted". `christmas.js`: 465 assertions, 190 reintroduced bugs all caught. Run once in a real browser. **Not done:** the real paintings, the legal pages, Kommando |
 | 5. Rehearsal | not started |
 
-Roughly 70 % of the whole build is done: everything that moves or records money is
-complete and tested; what is left is the pages and the rehearsal on mainnet.
+Roughly 85 % of the whole build is done: everything is built and tested except what needs
+the operator — the paintings, the legal texts, the Stripe webhook secret — and the
+rehearsal with real money.
 Further phases are built on branch `christmas` in the worktree `~/sw_christmas_wt` on the
 Pi, never in the live checkout.
 
@@ -242,6 +243,33 @@ gift-card payment does nothing there; and ours ignores every event that is not m
 `satwire_gift_card`. What cannot be checked from here: the Checkout page and the card
 statement show the *account's* name (with SATWIRE appended). Look at it in the rehearsal.
 
+### Phase 4: what was built
+
+`CLAUDE.md`, "The card and the pages", describes it. To see it while the product is off:
+`tools/christmas_demo.sh start` on the Pi, then `ssh -N -L 3999:localhost:3999 raspidenis-ts`
+and open `http://localhost:3999/christmas`.
+
+**Decided while building, without asking — each can still be changed, the first only
+until a card has been printed:**
+
+- **The link on a card is `https://satwire.io/g#<code>`.** Short, so the QR code stays
+  coarse and scannable through scratch-off residue; the code in the fragment, so it reaches
+  no access log. Once cards exist this cannot change.
+- **The giver of a posted card (A) is never shown its code.** Only we print it. The giver
+  of a print-at-home card (B) gets it on the print page, and only while the gift can be
+  redeemed.
+- **Seven steps in the shop**, two of them new next to the draft: validity (1/3/6/12
+  months) and the fee reserve as three choices — Economy (2 sat/vB), Normal (10), Fast (30).
+- **A posted card's address is deleted 60 days after it was posted.**
+- **The operator is reminded after two days** of a paid card that is not marked posted.
+- **No e-mails**, as planned: the order link is shown, kept in the browser, and the page
+  says to keep it.
+
+**Found by running it for real:** the Pi cannot reach mempool.space most of the time, and
+that was the only source of the euro price — every order paid in bitcoin would have been
+refused. The price now needs two of four sources (Kraken, Coinbase, Bitstamp,
+mempool.space) to agree within 2 %.
+
 ### What the operator has to do before the card can be paid by credit card
 
 1. In the Stripe dashboard, Developers → Webhooks, add an endpoint
@@ -254,26 +282,42 @@ Until then `/api/christmas/config` lists only `bitcoin`, and everything else wor
 
 ### Open before the product is switched on
 
-Not the operator's decisions — work that belongs to the later phases:
+**Only the operator can supply these:**
 
-1. **The admin panel has no buttons for the three gift actions** (settle a payout, settle a
-   return, release a failed claim). Today they are called by hand. Belongs to phase 4.
-2. **Kommando and the old admin panel do not know the five gift statuses.** Kommando labels
-   them by fallback and offers a Refund button for any row holding money; the server refuses
-   it (409), which is safe but not helpful. Give the statuses labels, drop the buttons for
-   them, and keep held gifts out of its "needs attention" list (repo `NetWorthTracker`,
-   `frontend/src/lib/satwire.ts`).
-3. **The claim page must not promise minutes.** The giver's fee rate was chosen up to a year
-   earlier; at the 2 sat/vB floor a claim transaction can sit unconfirmed when the mempool
-   is full.
-4. **phoenixd buys inbound liquidity when it needs it** — about 1 % plus a mining fee on
-   2,000,000 sats at a time. A large Lightning-paid gift can cost the service that; it is
-   not in the giver's price. Watch it in the rehearsal.
-5. **Lightning at a claim depends on the node's own float** for a gift that was paid
-   on-chain. With the node as it stands, large gifts will usually be offered on-chain only.
-   Decide in the rehearsal whether that is acceptable or the node needs funding.
-6. `GIFT_CODE_SECRET` is not in `.env` yet. Create it when switching on, back it up like
+1. **The paintings.** The three motifs are placeholders drawn in SVG. Each real painting
+   needs its image and its own message box (position, size, text colour) in
+   `frontend/christmas/card.js`, and the shop's previews.
+2. **Impressum, privacy notice, withdrawal terms** on the shop page, and a read of every
+   German and English sentence on the four pages.
+3. **The Stripe webhook secret** (see above), and a look at what the Checkout page and the
+   card statement call the seller: the account is Bubby's.
+4. **Which wallet to recommend** on the redeem page. It says "a Bitcoin wallet app" today.
+5. **The paper test**: print the operator's card page (`/admin/gifts.html` → Print) on the
+   Brother at A5, both sides, and scan the QR code through a scratched sticker.
+6. **Final postage and countries**, and whether 25,000 sats stays the smallest gift.
+7. `GIFT_CODE_SECRET` is not in `.env` yet. Create it when switching on, back it up like
    the mnemonic, never change it.
+
+**To watch in the rehearsal (phase 5):**
+
+8. **The redeem page must not promise minutes.** The giver's fee rate was chosen up to a
+   year earlier; at the 2 sat/vB floor a claim transaction can sit unconfirmed when the
+   mempool is full. The page says "shortly"; check that this reads honestly.
+9. **phoenixd buys inbound liquidity when it needs it** — about 1 % plus a mining fee on
+   2,000,000 sats at a time. A large Lightning-paid gift can cost the service that; it is
+   not in the giver's price.
+10. **Lightning at a claim depends on the node's own float** for a gift that was paid
+    on-chain. With the node as it stands, large gifts will usually be offered on-chain
+    only. Decide whether that is acceptable or the node needs funding.
+
+**Left for later, and safe as it is:**
+
+11. **Kommando does not know the five gift statuses.** It labels them by fallback and
+    offers a Refund button for any row holding money; the server refuses it (409).
+    `/admin/gifts.html` in the old admin panel does everything a gift needs. If gifts
+    should be run from Kommando: repo `NetWorthTracker`, `frontend/src/lib/satwire.ts`.
+12. **The shop shows the server's validation messages in English**, also on the German
+    page (the order and redeem pages translate theirs).
 
 ### Decided for phase 2 (operator, 2026-11-20)
 

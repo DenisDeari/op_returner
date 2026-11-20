@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SatWire — Gifts</title>
+<style>
+body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;margin:0;background:#f4f4f2;color:#1c1c1c}
+.wrap{max-width:1100px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:#666;margin:0 0 18px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+button,.b{font:inherit;padding:6px 12px;border:1px solid #bbb;background:#fff;border-radius:4px;cursor:pointer;color:inherit;text-decoration:none}
+button.pri{background:#1c1c1c;color:#fff;border-color:#1c1c1c}
+button.warn{border-color:#b3261e;color:#b3261e}
+input{font:inherit;padding:6px 8px;border:1px solid #bbb;border-radius:4px}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #e3e3e0;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#666}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;background:#e8e8e4}
+.tag.todo{background:#ffd9a8}.tag.bad{background:#f3c0bb}.tag.ok{background:#cfe8d5}
+.small{font-size:13px;color:#555}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;max-width:260px;font-size:13px}
+.err{background:#fbe4e1;border:1px solid #e0a8a2;padding:10px;border-radius:4px;margin:0 0 14px}
+#print{display:none}
+.sheets{display:flex;gap:20px;flex-wrap:wrap;margin:16px 0}
+.sheet{width:300px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.addr{white-space:pre-line;background:#fff;border:1px solid #ccc;padding:12px;display:inline-block;min-width:220px}
+@page{size:A5 portrait;margin:0}
+@media print{
+  body{background:#fff}.wrap>*:not(#print){display:none !important}#print{display:block !important}.wrap{padding:0;max-width:none}
+  #print .noprint{display:none !important}.sheets{display:block;margin:0}
+  .sheet{box-shadow:none;width:148mm;height:210mm;page-break-after:always;break-after:page;overflow:hidden}
+  .sheet .swc-face{width:148mm;height:210mm;aspect-ratio:auto}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Gifts</h1>
+  <p class="sub">Every gift order with a payment. Print and post the cards marked “to post”; settle the ones in red. <a href="/admin/">Back to the admin</a></p>
+  <div class="bar" id="bar"></div>
+  <div id="err"></div>
+  <div id="list"></div>
+  <div id="print"></div>
+</div>
+<script src="/christmas/card.js?v=1"></script>
+<script>
+// The operator's page for gift cards. Same password as the admin panel, kept the same way
+// (sessionStorage, this tab only). Everything from the server is written with textContent.
+(function(){
+  var KEY='satwire_admin_token', pw=null;
+  try{pw=sessionStorage.getItem(KEY)||null}catch(e){}
+  function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='text')e.textContent=attrs[k];else if(k==='on')for(var ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else if(attrs[k]!=null&&attrs[k]!==false)e.setAttribute(k,attrs[k])}
+    (kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
+  function api(method,path,body){return fetch('/api/admin'+path,{method:method,headers:{'Content-Type':'application/json','Authorization':'Bearer '+pw},body:body?JSON.stringify(body):undefined})
+    .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,status:r.status,j:j}})})}
+  function showErr(text){var e=document.getElementById('err');e.textContent='';if(text)e.appendChild(el('p',{class:'err',text:text}))}
+  function day(iso){return iso?String(iso).slice(0,10):''}
+  var BAD={gift_payout_unknown:1,gift_return_unknown:1,op_return_failed:1};
+
+  function bar(){
+    var b=document.getElementById('bar');b.textContent='';
+    if(!pw){
+      var inp=el('input',{type:'password',placeholder:'Admin password',autocomplete:'current-password'});
+      b.appendChild(inp);
+      b.appendChild(el('button',{class:'pri',type:'button',text:'Sign in',on:{click:function(){pw=inp.value;try{sessionStorage.setItem(KEY,pw)}catch(e){}bar();load()}}}));
+      return;
+    }
+    b.appendChild(el('button',{type:'button',text:'Refresh',on:{click:load}}));
+    b.appendChild(el('button',{type:'button',text:'Forget password',on:{click:function(){pw=null;try{sessionStorage.removeItem(KEY)}catch(e){}document.getElementById('list').textContent='';bar()}}}));
+  }
+  function act(g,path,body,question){
+    if(question&&!confirm(question))return;
+    showErr('');
+    api('POST','/gifts/'+encodeURIComponent(g.requestId)+path,body).then(function(x){
+      if(!x.ok){
+        if(x.j&&x.j.needsConfirmation==='force'&&confirm((x.j.error||'')+'\n\nHold the gift again anyway?'))return act(g,path,Object.assign({},body,{force:true}));
+        showErr((x.j&&x.j.error)||('Failed ('+x.status+')'));
+      }
+      load();
+    }).catch(function(){showErr('Request failed.')});
+  }
+  function actions(g){
+    var a=[];
+    if(g.printable)a.push(el('button',{type:'button',text:'Print',on:{click:function(){print(g)}}}));
+    if(g.cardOption==='A'&&g.printable&&!g.postedAt)a.push(el('button',{class:'pri',type:'button',text:'Mark posted',on:{click:function(){act(g,'/posted',{posted:true})}}}));
+    if(g.cardOption==='A'&&g.postedAt)a.push(el('button',{type:'button',text:'Not posted after all',on:{click:function(){act(g,'/posted',{posted:false},'Mark this card as NOT posted?')}}}));
+    if(g.requestStatus==='gift_payout_unknown'){
+      a.push(el('button',{class:'warn',type:'button',text:'Payout WAS paid',on:{click:function(){var h=prompt('Payment hash from phoenixd (64 hex characters), or leave empty:','');if(h===null)return;act(g,'/resolve-payout',h?{outcome:'paid',paymentHash:h.trim()}:{outcome:'paid'},'The recipient HAS the gift? The message will be published and the gift never paid again.')}}}));
+      a.push(el('button',{class:'warn',type:'button',text:'Payout was NOT paid',on:{click:function(){act(g,'/resolve-payout',{outcome:'not_paid'},'Nothing left the node? The gift goes back on hold and can be claimed again.\n\nOnly confirm after checking phoenixd\'s outgoing payments.')}}}));
+    }
+    if(g.requestStatus==='gift_return_unknown'){
+      a.push(el('button',{class:'warn',type:'button',text:'Return DID happen',on:{click:function(){var r=prompt(g.paymentMethod==='lightning'?'Reference: ln:<payment hash>, or leave empty':'Transaction id of the return:','');if(r===null)return;act(g,'/resolve-return',{outcome:'returned',reference:r.trim()},'The giver HAS the gift back?')}}}));
+      a.push(el('button',{class:'warn',type:'button',text:'Return did NOT happen',on:{click:function(){act(g,'/resolve-return',{outcome:'not_returned'},'Nothing was sent? The gift goes back on hold.')}}}));
+    }
+    if(g.requestStatus==='op_return_failed')a.push(el('button',{class:'warn',type:'button',text:'Release (hold again)',on:{click:function(){act(g,'/release',{},'Put this failed claim back on hold, so it can be claimed again or taken back?\n\nRefused by the server if the gift was already paid over Lightning.')}}}));
+    return a;
+  }
+  function row(g){
+    var tags=[el('span',{class:'tag'+(BAD[g.requestStatus]?' bad':g.state==='claimed'||g.state==='returned'?' ok':''),text:g.state})];
+    if(g.toPost)tags.push(document.createTextNode(' '),el('span',{class:'tag todo',text:'to post'}));
+    if(g.cardOption==='A'&&g.postedAt)tags.push(document.createTextNode(' '),el('span',{class:'tag ok',text:'posted '+day(g.postedAt)}));
+    if(!g.cardPaid)tags.push(document.createTextNode(' '),el('span',{class:'tag todo',text:'card unpaid'}));
+    if(g.locked)tags.push(document.createTextNode(' '),el('span',{class:'tag',text:'locked'}));
+    var s=g.shipping, addr=s?[s.name,s.line1,s.line2,(s.postcode+' '+s.city).trim(),s.country].filter(Boolean).join('\n'):'';
+    var why=g.payoutFailure||(g.requestStatus==='op_return_failed'?g.failureReason:'')||'';
+    return el('tr',{},[
+      el('td',{},[el('div',{},tags),el('div',{class:'small',text:day(g.createdAt)+' · '+g.requestId.slice(0,8)}),why?el('div',{class:'small',text:why}):null]),
+      el('td',{},[el('div',{text:g.giftSats.toLocaleString('en')+' sats'}),el('div',{class:'small',text:g.paymentMethod+' · card '+g.cardOption+' by '+g.cardPayment+' · '+(g.cardEurCents/100).toFixed(2)+' EUR'}),el('div',{class:'small',text:(g.redeemableFrom?'from '+day(g.redeemableFrom)+' ':'')+'until '+day(g.expiresAt)})]),
+      el('td',{},[el('div',{class:'msg',text:g.message||''})]),
+      el('td',{},[addr?el('div',{class:'msg',text:addr}):el('span',{class:'small',text:g.cardOption==='A'?'(address cleared)':'print at home'})]),
+      el('td',{},[el('div',{class:'bar'},actions(g))])
+    ]);
+  }
+  function load(){
+    if(!pw)return;
+    showErr('');
+    api('GET','/gifts').then(function(x){
+      var list=document.getElementById('list');list.textContent='';
+      if(x.status===401||x.status===403){pw=null;try{sessionStorage.removeItem(KEY)}catch(e){}bar();showErr('Wrong password.');return}
+      if(!x.ok){showErr((x.j&&x.j.error)||'Could not load the gifts.');return}
+      if(!x.j.length){list.appendChild(el('p',{class:'sub',text:'No gift orders with a payment yet.'}));return}
+      var todo=x.j.filter(function(g){return g.toPost}).length, bad=x.j.filter(function(g){return BAD[g.requestStatus]}).length;
+      list.appendChild(el('p',{class:'sub',text:x.j.length+' gifts · '+todo+' to post · '+bad+' needing a decision'}));
+      list.appendChild(el('table',{},[el('thead',{},[el('tr',{},['State','Gift','Message','Post to','Actions'].map(function(h){return el('th',{text:h})}))]),el('tbody',{},x.j.map(row))]));
+    }).catch(function(){showErr('Request failed.')});
+  }
+  function print(g){
+    showErr('');
+    api('GET','/gifts/'+encodeURIComponent(g.requestId)+'/print').then(function(x){
+      if(!x.ok){showErr((x.j&&x.j.error)||'Could not load the card.');return}
+      var c=x.j, p=document.getElementById('print');p.textContent='';p.style.display='block';
+      var s=c.shipping, addr=s?[s.name,s.line1,s.line2,(s.postcode+' '+s.city).trim(),s.country].filter(Boolean).join('\n'):'';
+      p.appendChild(el('div',{class:'noprint'},[
+        el('h1',{text:'Card for '+g.requestId.slice(0,8)}),
+        el('p',{class:'sub',text:'A5, both sides, margins none, scale 100 %. Then cover the QR code with a scratch-off sticker'+(c.cardOption==='A'?' and post it to:':'.')}),
+        addr?el('p',{class:'addr',text:addr}):null,
+        el('div',{class:'bar'},[el('button',{class:'pri',type:'button',text:'Print',on:{click:function(){window.print()}}}),el('button',{type:'button',text:'Close',on:{click:function(){p.textContent='';p.style.display='none'}}})])
+      ]));
+      p.appendChild(el('div',{class:'sheets'},[el('div',{class:'sheet'},[window.SatwireCard.front(c)]),el('div',{class:'sheet'},[window.SatwireCard.back(c,c.qrSvg,{scratch:true})])]));
+      p.scrollIntoView();
+    }).catch(function(){showErr('Request failed.')});
+  }
+  bar(); load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>SatWire Christmas · Bestellung</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/christmas/gift.css?v=1">
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="brand" href="/christmas">SatWire</a>
+  <div class="lang" role="group" aria-label="Sprache / Language">
+    <button type="button" data-set="de" aria-pressed="true">DE</button><button type="button" data-set="en" aria-pressed="false">EN</button>
+  </div>
+</div></div>
+<main id="app"></main>
+<footer>SatWire · satwire.io</footer>
+<script>
+// The giver's order page. The order link is in the URL FRAGMENT (never sent to a server by
+// the browser); this script reads it and talks to /api/christmas/order/<link>.
+// Everything that comes from the server or from the giver is written with textContent.
+(function(){
+  var T={
+    de:{t_pay:'Fast geschafft: jetzt bezahlen',l_pay:'Sobald alles bezahlt ist, liegt das Geschenk bereit.',
+      t_seen:'Zahlung gesehen',l_seen:'Wir warten auf die erste Bestätigung im Bitcoin-Netzwerk. Das dauert meist 10 bis 30 Minuten.',
+      t_under:'Es ist zu wenig angekommen',l_under:'Bitte melde dich bei uns, damit wir das klären können.',
+      t_held:'Das Geschenk liegt bereit',l_held:'Es wartet darauf, eingelöst zu werden.',l_heldcard:'Das Bitcoin ist da. Es fehlt noch die Zahlung für die Karte.',
+      t_notyet:'Das Geschenk liegt bereit',l_notyet:'Es kann ab dem gewählten Datum eingelöst werden.',
+      t_exp:'Die Gültigkeit ist abgelaufen',l_exp:'Der Code funktioniert nicht mehr. Du kannst das Geschenk unten zurückholen.',
+      t_claiming:'Das Geschenk wird gerade eingelöst',l_claiming:'Einen Moment noch.',
+      t_claimed:'Das Geschenk wurde eingelöst',l_claimed:'Deine Nachricht steht jetzt für immer in der Bitcoin-Blockchain.',
+      t_pub:'Das Geschenk wurde eingelöst',l_pub:'Die Transaktion wird gerade veröffentlicht.',
+      t_returning:'Das Geschenk ist auf dem Weg zurück',l_returning:'Einen Moment noch.',
+      t_rcheck:'Die Rückzahlung wird geprüft',l_rcheck:'Wir sehen nach, ob sie angekommen ist, und melden uns nicht automatisch. Bitte schau später noch einmal vorbei.',
+      t_returned:'Du hast das Geschenk zurückgeholt',l_returned:'Der Code auf der Karte funktioniert nicht mehr.',
+      t_cancel:'Diese Bestellung wurde storniert',l_cancel:'',t_attn:'Diese Bestellung braucht unsere Hilfe',l_attn:'Bitte melde dich bei uns.',t_proc:'Wird verarbeitet',l_proc:'',
+      t_gone:'Bestellung nicht gefunden',l_gone:'Öffne bitte den Link, den du nach der Bestellung bekommen hast.',
+      link:'Dein Bestell-Link',link_h:'Bewahre diesen Link gut auf. Nur damit kannst du die Bestellung ansehen, das Geschenk sperren oder zurückholen. Wir verschicken keine E-Mails.',copy:'Kopieren',copied:'Kopiert',
+      pay:'Bitcoin bezahlen',pay_for:'Geschenk',reserve:'Gebührenreserve',card:'Karte',postage:'Versand',total:'Zu zahlen',addr:'Adresse',inv:'Lightning-Rechnung',
+      inv_exp:'Diese Rechnung ist abgelaufen. Bitte bestell die Karte neu.',got:'Angekommen',of:'von',
+      cardpay:'Karte bezahlen',card_btn:'Mit Kreditkarte bezahlen',card_paid:'Die Karte ist bezahlt.',card_wait:'Die Kartenzahlung wird bestätigt …',card_note:'Die Karte bezahlst du per Kreditkarte, das Geschenk mit Bitcoin. Die Reihenfolge ist egal.',
+      post_wait:'Wir drucken die Karte und schicken sie per Post an:',posted:'Die Karte ist unterwegs zu:',print_btn:'Karte drucken',print_h:'Drucke die Karte selbst aus, sobald du sie brauchst.',
+      manage:'Geschenk verwalten',lock:'Sperren',unlock:'Entsperren',lock_h:'Gesperrt kann das Geschenk nicht eingelöst werden, zum Beispiel wenn die Karte verloren ging.',locked:'Das Geschenk ist gesperrt.',
+      back:'Zurückholen',back_h_on:'Du bekommst genau das Geschenk zurück, an eine Bitcoin-Adresse deiner Wahl. Die Karte selbst wird nicht erstattet. Das lässt sich nicht rückgängig machen.',
+      back_h_ln:'Du bekommst genau das Geschenk über Lightning zurück. Gib eine Lightning-Adresse an oder eine Rechnung über exakt den Geschenkbetrag. Die Karte selbst wird nicht erstattet.',
+      back_ph_on:'Bitcoin-Adresse (bc1…)',back_ph_ln:'name@wallet.com oder lnbc…',back_go:'Jetzt zurückholen',back_sure:'Wirklich zurückholen?',cancel:'Abbrechen',
+      sum:'Übersicht',gift:'Geschenk',msg:'Nachricht',from:'Einlösbar ab',until:'Gültig bis',now:'sofort',how:'Eingelöst über',onchain:'On-chain',lightning:'Lightning',tx:'Transaktion ansehen',
+      fail:'Das hat nicht geklappt. Bitte versuch es noch einmal.',busy:'Einen Moment …'},
+    en:{t_pay:'Almost done: pay now',l_pay:'As soon as everything is paid, the gift is ready.',
+      t_seen:'Payment seen',l_seen:'We are waiting for the first confirmation on the Bitcoin network. That usually takes 10 to 30 minutes.',
+      t_under:'Too little arrived',l_under:'Please get in touch so we can sort it out.',
+      t_held:'The gift is ready',l_held:'It is waiting to be redeemed.',l_heldcard:'The bitcoin is here. The payment for the card is still missing.',
+      t_notyet:'The gift is ready',l_notyet:'It can be redeemed from the date you chose.',
+      t_exp:'The validity has ended',l_exp:'The code no longer works. You can take the gift back below.',
+      t_claiming:'The gift is being redeemed right now',l_claiming:'One moment.',
+      t_claimed:'The gift has been redeemed',l_claimed:'Your message is now on the Bitcoin blockchain forever.',
+      t_pub:'The gift has been redeemed',l_pub:'The transaction is being published.',
+      t_returning:'The gift is on its way back',l_returning:'One moment.',
+      t_rcheck:'The return is being checked',l_rcheck:'We are checking whether it arrived. We will not contact you automatically; please look again later.',
+      t_returned:'You took the gift back',l_returned:'The code on the card no longer works.',
+      t_cancel:'This order was cancelled',l_cancel:'',t_attn:'This order needs our help',l_attn:'Please get in touch.',t_proc:'Processing',l_proc:'',
+      t_gone:'Order not found',l_gone:'Please open the link you were given after ordering.',
+      link:'Your order link',link_h:'Keep this link safe. It is the only way to see the order, lock the gift or take it back. We send no e-mails.',copy:'Copy',copied:'Copied',
+      pay:'Pay the bitcoin',pay_for:'Gift',reserve:'Fee reserve',card:'Card',postage:'Postage',total:'To pay',addr:'Address',inv:'Lightning invoice',
+      inv_exp:'This invoice has expired. Please order the card again.',got:'Arrived',of:'of',
+      cardpay:'Pay for the card',card_btn:'Pay by credit card',card_paid:'The card is paid for.',card_wait:'The card payment is being confirmed …',card_note:'You pay for the card by credit card and for the gift in bitcoin. The order does not matter.',
+      post_wait:'We print the card and post it to:',posted:'The card is on its way to:',print_btn:'Print the card',print_h:'Print the card yourself whenever you need it.',
+      manage:'Manage the gift',lock:'Lock',unlock:'Unlock',lock_h:'A locked gift cannot be redeemed — for example if the card was lost.',locked:'The gift is locked.',
+      back:'Take it back',back_h_on:'You get exactly the gift back, to a Bitcoin address of your choice. The card itself is not refunded. This cannot be undone.',
+      back_h_ln:'You get exactly the gift back over Lightning. Give a Lightning address, or an invoice for exactly the gift amount. The card itself is not refunded.',
+      back_ph_on:'Bitcoin address (bc1…)',back_ph_ln:'name@wallet.com or lnbc…',back_go:'Take it back now',back_sure:'Really take it back?',cancel:'Cancel',
+      sum:'Summary',gift:'Gift',msg:'Message',from:'Redeemable from',until:'Valid until',now:'right away',how:'Redeemed over',onchain:'On-chain',lightning:'Lightning',tx:'View the transaction',
+      fail:'That did not work. Please try again.',busy:'One moment …'}
+  };
+  var HEAD={awaiting_payment:'pay',payment_seen:'seen',underpaid:'under',held:'held',held_not_yet_redeemable:'notyet',expired:'exp',being_claimed:'claiming',
+    claimed_publishing:'pub',claimed:'claimed',returning:'returning',return_checking:'rcheck',returned:'returned',cancelled:'cancel',needs_attention:'attn',processing:'proc'};
+  var S={lang:'de',token:'',o:null,gone:false,err:null,busy:false,sure:false,dest:'',cardBack:/[?&]card=paid/.test(location.search),langChosen:false};
+  try{var sl=localStorage.getItem('sw_xmas_lang');if(sl==='de'||sl==='en'){S.lang=sl;S.langChosen=true}}catch(e){}
+  S.token=decodeURIComponent((location.hash||'').replace(/^#/,''));
+  if(!S.token){try{var list=JSON.parse(localStorage.getItem('sw_xmas_orders')||'[]');if(list[0]&&list[0].t){S.token=list[0].t;history.replaceState(null,'',location.pathname+'#'+S.token)}}catch(e){}}
+  var OK=/^[A-Za-z0-9_-]{22}$/.test(S.token);
+
+  function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='text')e.textContent=attrs[k];else if(k==='on')for(var ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else if(attrs[k]!==false&&attrs[k]!=null)e.setAttribute(k,attrs[k]===true?'':attrs[k])}
+    (kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
+  function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,S.lang==='de'?'.':',')}
+  function eur(c){var n=c/100;return S.lang==='de'?n.toFixed(2).replace('.',',')+' €':'€'+n.toFixed(2)}
+  function day(iso){try{return new Date(iso).toLocaleDateString(S.lang==='en'?'en-GB':'de-AT',{day:'numeric',month:'long',year:'numeric'})}catch(e){return String(iso).slice(0,10)}}
+  function api(method,path,body){return fetch('/api/christmas/order/'+encodeURIComponent(S.token)+path,{method:method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+    .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,status:r.status,j:j}})})}
+  function copyBtn(text){var t=T[S.lang];return el('button',{class:'btn ghost',type:'button',text:t.copy,on:{click:function(){var b=this;try{navigator.clipboard.writeText(text).then(function(){b.textContent=t.copied;setTimeout(function(){b.textContent=t.copy},1500)})}catch(e){}}}})}
+  function kv(rows){return el('table',{class:'kv'},[el('tbody',{},rows.filter(Boolean).map(function(r){return el('tr',{},[el('td',{text:r[0]}),el('td',{},[r[1]])])}))])}
+
+  function render(){
+    var t=T[S.lang], app=document.getElementById('app'), o=S.o;
+    document.documentElement.lang=S.lang;
+    Array.prototype.forEach.call(document.querySelectorAll('.lang button'),function(b){b.setAttribute('aria-pressed',b.getAttribute('data-set')===S.lang)});
+    app.textContent='';
+    if(S.gone||!OK){app.appendChild(el('h1',{text:t.t_gone}));app.appendChild(el('p',{class:'lead',text:t.l_gone}));return}
+    if(!o){app.appendChild(el('p',{class:'lead',text:t.busy}));return}
+    var key=HEAD[o.state]||'proc', lead=t['l_'+key];
+    if((o.state==='held'||o.state==='held_not_yet_redeemable')&&!o.cardPaid)lead=t.l_heldcard;
+    app.appendChild(el('h1',{text:t['t_'+key]}));
+    if(lead)app.appendChild(el('p',{class:'lead',text:lead}));
+    if(S.err)app.appendChild(el('p',{class:'err',text:S.err}));
+
+    var waiting=o.state==='awaiting_payment'||o.state==='payment_seen'||o.state==='underpaid', p=o.payment||{};
+    // --- the bitcoin
+    if(waiting){
+      var box=el('div',{class:'box'},[el('h2',{text:t.pay})]);
+      box.appendChild(el('p',{class:'amount'},[fmt(p.requiredAmountSatoshis)+' ',el('small',{text:'sats'})]));
+      if(o.state==='underpaid')box.appendChild(el('p',{class:'note',text:t.got+': '+fmt(p.receivedSatoshis||0)+' '+t.of+' '+fmt(p.requiredAmountSatoshis)+' sats'}));
+      var expired=p.method==='lightning'&&p.invoiceExpiresAt&&Date.parse(p.invoiceExpiresAt)<Date.now();
+      if(o.state==='awaiting_payment'&&(p.address||p.invoice)&&!expired){
+        box.appendChild(el('img',{class:'qr',alt:'QR',src:'/api/payment-qr.svg?requestId='+encodeURIComponent(p.requestId)}));
+        box.appendChild(el('p',{class:'muted',text:p.address?t.addr:t.inv}));
+        box.appendChild(el('code',{class:'copy',text:p.address||p.invoice}));
+        box.appendChild(el('p',{},[copyBtn(p.address||p.invoice)]));
+      } else if(expired){box.appendChild(el('p',{class:'note',text:t.inv_exp}))}
+      box.appendChild(kv([[t.pay_for,fmt(o.giftSats)+' sats'],[t.reserve,fmt(o.reserveSats)+' sats'],o.cardSats?[t.card+(o.shippingEurCents?' + '+t.postage:''),fmt(o.cardSats)+' sats']:null]));
+      app.appendChild(box);
+    }
+    // --- the card, by credit card
+    if(o.cardPayment==='stripe'&&o.state!=='cancelled'&&o.state!=='returned'){
+      var cb=el('div',{class:'box'},[el('h2',{text:t.cardpay})]);
+      if(o.cardPaid)cb.appendChild(el('p',{class:'ok',text:'✓ '+t.card_paid}));
+      else if(S.cardBack)cb.appendChild(el('p',{class:'note',text:t.card_wait}));
+      if(!o.cardPaid&&o.canPayCard){
+        cb.appendChild(el('p',{class:'amount'},[eur(o.cardEurCents+o.shippingEurCents)]));
+        cb.appendChild(el('p',{class:'muted',text:t.card_note}));
+        cb.appendChild(el('p',{},[el('button',{class:'btn',type:'button',disabled:S.busy,text:S.busy?t.busy:t.card_btn,on:{click:payCard}})]));
+      }
+      app.appendChild(cb);
+    }
+    // --- the card itself
+    var held=o.state==='held'||o.state==='held_not_yet_redeemable';
+    if(held&&o.cardPaid){
+      if(o.cardOption==='A'&&o.shipping){
+        var s=o.shipping, lines=[s.name,s.line1,s.line2,(s.postcode+' '+s.city).trim(),s.country].filter(Boolean).join('\n');
+        app.appendChild(el('div',{class:'box'},[el('p',{text:o.posted?t.posted:t.post_wait}),el('p',{class:'quote',text:lines})]));
+      }
+      if(o.printable)app.appendChild(el('div',{class:'box'},[el('p',{text:t.print_h}),el('p',{},[el('a',{class:'btn',href:'/christmas/print#'+S.token,text:t.print_btn})])]));
+    }
+    // --- lock, take back
+    if(o.canLock||o.canTakeBack){
+      var m=el('div',{class:'box'},[el('h2',{text:t.manage})]);
+      if(o.locked)m.appendChild(el('p',{class:'note',text:t.locked}));
+      if(o.canLock){
+        m.appendChild(el('p',{class:'muted',text:t.lock_h}));
+        m.appendChild(el('p',{},[el('button',{class:'btn ghost',type:'button',disabled:S.busy,text:o.locked?t.unlock:t.lock,on:{click:function(){act(o.locked?'/unlock':'/lock')}}})]));
+      }
+      if(o.canTakeBack){
+        var ln=o.takeBackVia==='lightning';
+        m.appendChild(el('p',{class:'muted',text:(ln?t.back_h_ln:t.back_h_on)}));
+        m.appendChild(el('p',{},[el('strong',{text:fmt(o.takeBackSats)+' sats'})]));
+        var inp=el('input',{type:'text',placeholder:ln?t.back_ph_ln:t.back_ph_on,autocomplete:'off',spellcheck:'false',value:S.dest,on:{input:function(){S.dest=this.value}}});
+        m.appendChild(inp);
+        m.appendChild(S.sure
+          ? el('p',{class:'row'},[el('strong',{text:t.back_sure}),el('button',{class:'btn danger',type:'button',disabled:S.busy,text:S.busy?t.busy:t.back_go,on:{click:takeBack}}),el('button',{class:'btn ghost',type:'button',text:t.cancel,on:{click:function(){S.sure=false;render()}}})])
+          : el('p',{},[el('button',{class:'btn danger',type:'button',text:t.back,on:{click:function(){S.sure=true;S.err=null;render()}}})]));
+      }
+      app.appendChild(m);
+    }
+    // --- summary
+    var rows=[[t.gift,fmt(o.giftSats)+' sats'],[t.from,o.redeemableFrom?day(o.redeemableFrom):t.now],[t.until,day(o.expiresAt)]];
+    if(o.claimed)rows.push([t.how,o.claimed.method==='lightning'?t.lightning:t.onchain]);
+    var txid=(o.claimed&&o.claimed.txId)||(o.returned&&/^[0-9a-f]{64}$/.test(o.returned.reference||'')&&o.returned.reference);
+    var sum=el('div',{class:'box'},[el('h2',{text:t.sum}),kv(rows),el('p',{class:'muted',text:t.msg}),el('p',{class:'quote',text:o.message})]);
+    if(txid)sum.appendChild(el('p',{},[el('a',{href:'https://mempool.space/tx/'+txid,rel:'noopener noreferrer',target:'_blank',text:t.tx})]));
+    app.appendChild(sum);
+    // --- the link
+    app.appendChild(el('div',{class:'box'},[el('h2',{text:t.link}),el('p',{class:'muted',text:t.link_h}),el('code',{class:'copy',text:location.origin+'/christmas/order#'+S.token}),el('p',{},[copyBtn(location.origin+'/christmas/order#'+S.token)])]));
+  }
+
+  // The server answers in English, with a code. In German the page says it itself.
+  var E={invalid_address:'Das ist keine Bitcoin-Adresse, an die wir senden können. Nimm eine Adresse, die mit bc1, 1 oder 3 beginnt.',
+    invalid_destination:'Dieses Lightning-Ziel können wir nicht bezahlen. Gib eine Lightning-Adresse an oder eine Rechnung über exakt den Geschenkbetrag.',
+    lightning_unavailable:'Lightning ist für dieses Geschenk gerade nicht verfügbar. Wähle On-chain oder versuch es später noch einmal.',
+    payout_failed:'Die Zahlung an dieses Lightning-Ziel hat nicht geklappt. Es wurde nichts gesendet. Prüfe das Ziel oder nimm ein anderes.',
+    not_claimable:'Dieses Geschenk wurde bereits eingelöst oder zurückgeholt.',locked:'Dieses Geschenk ist gesperrt.',expired:'Dieses Geschenk ist abgelaufen.',
+    not_yet:'Dieses Geschenk kann noch nicht eingelöst werden.',not_ready:'Dieses Geschenk ist noch nicht bereit.',
+    try_again:'Das ging gerade nicht. Es wurde nichts gesendet. Bitte versuch es in ein paar Minuten noch einmal.',
+    return_failed:'Die Rückzahlung hat nicht geklappt. Es wurde nichts gesendet.',not_held:'Dieses Geschenk kann nicht mehr gesperrt oder zurückgeholt werden.',
+    already_paid:'Die Karte ist bereits bezahlt.',card_payment_unavailable:'Die Kartenzahlung ist gerade nicht verfügbar. Bitte versuch es in ein paar Minuten noch einmal.',
+    order_closed:'Diese Bestellung ist abgeschlossen.',not_card_order:'Die Karte dieser Bestellung wird mit Bitcoin bezahlt.'};
+  function say(x){var j=x&&x.j||{};return (S.lang==='de'&&E[j.code])||j.error||T[S.lang].fail}
+  function fail(x){S.busy=false;S.err=say(x);render()}
+  function act(path){S.busy=true;S.err=null;render();api('POST',path,{}).then(function(x){if(!x.ok)return fail(x);S.busy=false;load()}).catch(function(){fail()})}
+  function payCard(){S.busy=true;S.err=null;render();api('POST','/card-checkout',{}).then(function(x){
+    if(x.ok&&x.j.url&&/^https:\/\//.test(x.j.url)){location.href=x.j.url;return}
+    if(x.status===409){S.busy=false;load();return} fail(x)}).catch(function(){fail()})}
+  function takeBack(){var d=S.dest.trim();if(!d){S.err=T[S.lang].fail;render();return}
+    S.busy=true;S.err=null;render();api('POST','/take-back',{destination:d}).then(function(x){S.sure=false;if(!x.ok)return fail(x);S.busy=false;S.dest='';load()}).catch(function(){fail()})}
+
+  var timer=null, lastStatusPoll=0;
+  function load(){
+    if(!OK){render();return}
+    api('GET','').then(function(x){
+      if(x.status===404){S.gone=true;render();return}
+      if(!x.ok){S.err=S.o?null:T[S.lang].fail;render();schedule(15000);return}
+      var first=!S.o; S.o=x.j;
+      if(first&&!S.langChosen&&(x.j.lang==='de'||x.j.lang==='en'))S.lang=x.j.lang;
+      if(S.o.cardPaid)S.cardBack=false;
+      // While a payment is awaited, also ask the ordinary status endpoint: that is the
+      // call which looks at the chain (or the node) when a webhook was missed.
+      var st=S.o.state;
+      if((st==='awaiting_payment'||st==='payment_seen')&&Date.now()-lastStatusPoll>20000){lastStatusPoll=Date.now();fetch('/api/request-status/'+encodeURIComponent(S.o.payment.requestId)).catch(function(){})}
+      if(!S.busy&&!S.sure&&document.activeElement.tagName!=='INPUT')render();
+      var fast=/^(awaiting_payment|payment_seen|being_claimed|claimed_publishing|returning)$/.test(st)||S.cardBack||((st==='held'||st==='held_not_yet_redeemable')&&!S.o.cardPaid);
+      schedule(fast?6000:45000);
+    }).catch(function(){schedule(15000)});
+  }
+  function schedule(ms){clearTimeout(timer);timer=setTimeout(load,ms)}
+  Array.prototype.forEach.call(document.querySelectorAll('.lang button'),function(b){b.addEventListener('click',function(){S.lang=this.getAttribute('data-set');S.langChosen=true;try{localStorage.setItem('sw_xmas_lang',S.lang)}catch(e){}render()})});
+  render(); load();
+})();
+</script>
+</body>
+</html>

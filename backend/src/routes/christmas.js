@@ -14,6 +14,7 @@
 //   POST /order/:token/unlock
 //   POST /order/:token/take-back    { destination }  the gift goes back to its giver
 //   POST /order/:token/card-checkout   a Stripe Checkout page for the card (stripe_card.js)
+//   GET  /order/:token/print        what a print-at-home card shows, claim link and QR included
 //
 //   GET  /claim/:code               the recipient's view: what the card is worth, and its state
 //   POST /claim/:code               { method: 'onchain', address } | { method: 'lightning', destination }
@@ -42,6 +43,7 @@ const gifts = require('../gifts');
 const giftClaims = require('../gift_claims');
 const giftPricing = require('../gift_pricing');
 const stripeCard = require('../stripe_card');
+const qr = require('../qr');
 const eurRate = require('../eur_rate');
 const lightning = require('../lightning');
 const notifier = require('../notifier');
@@ -473,6 +475,35 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
         } catch (error) {
             console.error('[Christmas] card checkout failed:', error.message);
             res.status(500).json({ error: 'Could not start the card payment.' });
+        }
+    });
+
+    /**
+     * What a print-at-home card shows: the message, the motif, and the claim link with its
+     * QR code. This is the one place a claim code is handed to anyone but an operator, and
+     * only to the giver of an option-B card whose gift can actually be redeemed: both
+     * parts paid, not yet claimed, not taken back. An option-A card is printed and posted
+     * by us; its giver never needs the code.
+     */
+    router.get('/order/:token/print', configured, async (req, res) => {
+        try {
+            const found = await orderFor(req, res);
+            if (!found) return;
+            const gift = await stripeCard.syncCard(db, config, found.gift);
+            if (gift.cardOption !== 'B') {
+                return res.status(409).json({ code: 'posted_card', error: 'This card is printed and posted by us.' });
+            }
+            if (!gifts.isPrintable(gift, found.request)) {
+                return res.status(409).json({
+                    code: 'not_printable',
+                    error: 'The card can be printed once the gift and the card are paid for, and until the gift is redeemed or taken back.',
+                });
+            }
+            const view = gifts.printView(gift, found.request, config);
+            res.status(200).json({ ...view, qrSvg: qr.toSvg(view.claimUrl, { ecc: 'Q' }) });
+        } catch (error) {
+            console.error('[Christmas] print view failed:', error.message);
+            res.status(500).json({ error: 'Could not load the card.' });
         }
     });
 

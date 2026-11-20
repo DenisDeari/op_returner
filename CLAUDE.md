@@ -171,6 +171,10 @@ it. No customer hit this. The guard now sits on both publishing passes and delib
 | At most one payable Checkout page per gift; none is made when Stripe cannot be asked | `stripe_card.js` `startCheckout` |
 | Nothing about the giver, and no order link, goes to Stripe; no metadata key the account's other product reads | `stripe_card.js` `createSession` |
 | `stripe_card.js` requires no money module and none requires it | asserted in `christmas.js` |
+| A claim code is handed out only by the two print views, and only while the gift can be redeemed | `gifts.js` `printView`, `isPrintable`; `routes/christmas.js`, `routes/admin.js` |
+| A code travels in a URL fragment, never in a path; the card's link format is permanent | `gifts.js` `claimUrl`, the four pages |
+| The Christmas page files are reachable only through their routes, and only while switched on | `christmas_pages.js` |
+| A card's price in sats needs two price sources that agree | `eur_rate.js` `consensus` |
 | A claim code and an order link are never stored — only their SHA-256 | `gifts.js`, `routes/christmas.js` |
 | A gift row is never on the wall | `wall.js` `WALL_WHERE_SQL` |
 | A held gift is excluded from the stranded reports only while it is a gift AND `gift_held` | `reconcile.js`, `alerts.js` |
@@ -211,8 +215,9 @@ backend/src/
   gifts.js              Christmas gift cards: codes, order validation, the held state, the giver's view
   gift_claims.js        a held gift leaves: claimed (on-chain, Lightning), locked, taken back; the operator's resolutions
   stripe_card.js        the card by credit card: Stripe Checkout, its webhook, and asking Stripe whether it was paid
+  christmas_pages.js    the four Christmas pages and when they exist; keeps their files from being served directly
   gift_pricing.js       what a gift costs — pure arithmetic, from each builder's own estimate
-  eur_rate.js           the EUR price, for the card only; never required by a money path
+  eur_rate.js           the EUR price, for the card only, from four sources of which two must agree; never required by a money path
   routes/christmas.js   /api/christmas: config, quote, order intake, the giver's order view, lock, take-back, card checkout, claim
   routes/auth.js        the admin bearer check, shared by admin.js and wallet.js
                         (behind http_hygiene.js adminFromHomeOnly, which keeps the internet out)
@@ -1519,10 +1524,15 @@ the phases still to build. Read it before touching any of this.**
 
 **Built and live, switched off (2026-11-20):** a gift can be ordered, paid and **held**
 (phase 1), and then **claimed** by its recipient or **locked and taken back** by its giver
-(phase 2), and its card can be paid for by credit card through Stripe (phase 3 — built, but
-**not offered** until this service has its own Stripe webhook secret). The real pages
-(phase 4) are *not* in this tree, so there is nothing to sell a gift from and nothing to
-scan a code into yet.
+(phase 2), its card can be paid for by credit card through Stripe (phase 3 — built, but
+**not offered** until this service has its own Stripe webhook secret), and the pages exist
+(phase 4): the shop, the giver's order page, the print-at-home card, the page a card's QR
+code leads to, and the operator's gift list. All of it answers 404 until the product is
+switched on. What is left is the rehearsal on mainnet and the things only the operator
+can supply (`CHRISTMAS_PLAN.md`, "Open before the product is switched on").
+
+To look at the pages while it is off: `tools/christmas_demo.sh start` runs a throwaway copy
+on port 3999 with an empty database and the public test mnemonic.
 
 - **Never build in the live checkout.** `backend/` is bind-mounted, so a file changed here
   is loaded by the next restart, tested or not. Later phases are built on branch
@@ -1606,10 +1616,15 @@ Three things about it are load-bearing:
   reserve alone to hold this.
 - **The claim step must refuse any address whose output is larger than 43 vBytes** (a future
   witness version). The price does not cover it.
-- **The EUR rate is the server's** (`eur_rate.js`, mempool.space, sanity-ranged, at most ten
-  minutes old). A rate that cannot be read is a refusal, never a guess. A wrong one can cost
-  at most the card (17.50 EUR), never the gift — which is why one source is enough, and why
-  no module that builds or broadcasts may require `eur_rate.js`.
+- **The EUR rate is the server's** (`eur_rate.js`, at most ten minutes old). A rate that
+  cannot be read is a refusal, never a guess. A wrong one can cost at most the card
+  (17.50 EUR), never the gift, and no module that builds or broadcasts may require
+  `eur_rate.js`. **Four sources — Kraken, Coinbase, Bitstamp, mempool.space — asked at
+  once, and two of them must agree within 2 %.** It began with mempool.space alone, and
+  from this machine mempool.space times out most of the time: the first run of a real
+  instance refused every order paid in bitcoin, which no test with a stubbed source could
+  have shown. Now a source that hangs costs no time (the answer is ready as soon as two
+  agree), and a source that is wrong cannot set the price alone.
 
 ### A Lightning-paid gift needs the treasury to hold the whole gift
 
@@ -1800,6 +1815,7 @@ should make the giver pay the bitcoin first.
 | `POST /order/:token/lock`, `/unlock` | stop the gift from being claimed, and allow it again. Idempotent |
 | `POST /order/:token/take-back` | `{ destination }` — a Bitcoin address for a gift paid on-chain, a Lightning address or an invoice for exactly the gift for one paid over Lightning |
 | `POST /order/:token/card-checkout` | the URL of a Stripe Checkout page for the card (see above). 409 for a card paid in bitcoin, already paid, or an order that is closed |
+| `GET /order/:token/print` | the print-at-home card with its claim link and QR code (see *The card and the pages*) |
 | `GET /claim/:code` | the recipient's view |
 | `POST /claim/:code` | `{ method: 'onchain', address }` or `{ method: 'lightning', destination }`. **202** with `state: 'checking'` means the outcome is with the operator: accepted, not finished |
 
@@ -1809,18 +1825,71 @@ switching the product off must not strand a card that is in the post.
 `POST /api/webhook/stripe` (in `routes/webhook.js`) is the one Christmas endpoint outside
 this router.
 
-### The pages
+### The card and the pages
 
-- `frontend/christmas/formats.html` — the artwork brief for the painter. One static file,
-  German, no script, `noindex`. Deliberately bare: the card with its dimensions, an example,
-  a few lines of data. The operator asked for exactly that; do not dress it up. Generated by
-  `tools/christmas_formats/gen3.py`. Served at `GET /christmas/formats` (the `.html` spelling
-  301s to it), not in the sitemap, nothing links to it.
-- `frontend/christmas/entwurf.html` — the approved draft of the sales page. Static, DE/EN,
-  live card preview, **no backend**: its pay button does nothing and it does not call
-  `/api/christmas`. Served only at the `.html` URL.
+**The link on a card is `https://satwire.io/g#<claim code>`** (`gifts.claimUrl`). **This
+format is printed on paper: changing it orphans every card already made.** The code is in
+the *fragment*, which a browser never sends to a server, so opening the link puts the code
+in no access log and no `Referer`; the page reads it and asks the API. The giver's order
+link works the same way (`/christmas/order#<link>`).
 
-### To switch it on (not before the pages exist — phase 4)
+**Who is ever handed a claim code** — exactly two callers, both through `gifts.printView`:
+
+| | |
+|---|---|
+| `GET /api/christmas/order/:token/print` | the giver of a **print-at-home** card (option B), and only while a card may exist: both parts paid, not redeemed, not taken back (`gifts.isPrintable`). The giver of a posted card is refused (`409 posted_card`) — we print that one |
+| `GET /api/admin/gifts/:requestId/print` | the operator, under the same condition, with the address to post it to |
+
+Both answer with the card's content and the claim link as a QR code drawn by the server
+(`qr.js`, error-correction level Q — the posted card's code sits under a scratch-off
+sticker). The giver's order view and the operator's list never contain a code.
+
+**The pages** (`christmas_pages.js`, mounted in `server.js` *before* the static files):
+
+| Route | File in `frontend/christmas/app/` | Exists when |
+|---|---|---|
+| `/christmas` | `shop.html` — design the card, live price from `/quote`, order | `CHRISTMAS_ENABLED` |
+| `/christmas/order` | `order.html` — pay, watch, pay the card, lock, take back | the code secret is set |
+| `/christmas/print` | `print.html` — the print-at-home card, two A5 pages | the code secret is set |
+| `/g` | `claim.html` — the recipient redeems | the code secret is set |
+
+- The page files are **never served as files**: any spelling of a path under
+  `/christmas/app/` is a 404 (`isTemplatePath`, decoded up to three times), so "off" cannot
+  be walked around. A page that is off answers a plain 404 itself — `/christmas` is also a
+  directory of static files, and `express.static` would redirect instead.
+- The three pages that carry a code send `X-Robots-Tag: noindex` and
+  `Referrer-Policy: no-referrer`. The shop is indexable.
+- Each page is one file with its script inline; `gift.css` and `card.js` beside them are
+  plain static files. **No page builds HTML from data** (`textContent` only — the suite
+  greps for `innerHTML`), and none loads anything from another site.
+- `frontend/christmas/card.js` draws a card's two sides. **One implementation**, used by
+  the giver's print page and the operator's, so the card printed at home and the card that
+  is posted are the same card. Its three motifs are **placeholders** until the paintings
+  exist; each painting will need its own message box (`CHRISTMAS_PLAN.md`, "The card").
+- The shop was generated from the approved draft (`entwurf.html`, still served, still a
+  static mock-up) and is now maintained by hand. It prices nothing itself.
+- Server refusals are English with a `code`; the order and redeem pages translate the
+  codes into German themselves. The shop shows the server's validation text as it is.
+
+**The operator's side** — `frontend/admin/gifts.html` (home network only, the admin
+password, kept in `sessionStorage` under the same key as the admin panel):
+
+| | |
+|---|---|
+| `GET /api/admin/gifts` | every gift with a payment (the bitcoin, or only the card), newest first, with `toPost` for a posted card that is paid in full and not yet posted |
+| Print | the card, both sides, A5 — then the scratch-off sticker goes over the code |
+| `POST /api/admin/gifts/:requestId/posted` `{ posted }` | stamps `gifts.postedAt`. Only option A, only once both parts are paid. "Not posted after all" clears it, unless the address is already gone |
+| the three settle buttons | the endpoints of *Claiming and taking back*, with a confirmation each |
+
+`alerts.js` raises `gift_card_to_post` (warning) for a posted card paid in full for two
+days and not marked posted. **A posted card's address is cleared 60 days after it was
+posted** — long enough to answer "it never arrived" — and at once for a gift taken back
+before its card was posted (`gifts.redactFinishedShipping`, in the retention pass).
+
+`formats.html` (the painter's brief, at `/christmas/formats`) is unchanged: one static
+file, German, deliberately bare — the operator asked for exactly that; do not dress it up.
+
+### To switch it on (not before the rehearsal — phase 5)
 
 `CHRISTMAS_ENABLED=true` and a `GIFT_CODE_SECRET` of at least 32 characters in `.env`, then
 `docker compose up -d webapp` — a restart alone does not re-read the environment.
@@ -1835,7 +1904,7 @@ is already in `.env`; `docker-compose.yml` passes both from the next `up -d`.
 ## Testing
 
 There is no test runner in the repo. Verification lives outside it, in
-`/home/admin/op_returner_tests/` — **1,674 assertions across seventeen files** (counted
+`/home/admin/op_returner_tests/` — **1,727 assertions across seventeen files** (counted
 2026-11-20), all offline:
 
 - `unit_harness.js` — 91. Intake validation, builder guards, sizing, dust, Taproot,
@@ -1894,7 +1963,7 @@ There is no test runner in the repo. Verification lives outside it, in
   a silent host before a refusal, and conflicts that are or are not yet confirmed.
   **Fifty-seven bugs reintroduced, fifty-seven caught** (2026-10-02) — rerun that if you
   touch `lightning.js`, `treasury.js` or `signedTxFate`.
-- `christmas.js` — 412. Gift cards, all of it, against the real routers, a fake phoenixd
+- `christmas.js` — 465. Gift cards, all of it, against the real routers, a fake phoenixd
   (which can refuse, run dry, or drop the connection mid-payment), a stubbed chain
   (which can time out, refuse, throw, or report its inputs spent) and a fake Stripe (which
   can be down, refuse to make or expire a session, and describe a session any way at all).
@@ -1940,8 +2009,18 @@ There is no test runner in the repo. Verification lives outside it, in
   Stripe call. The webhook that never arrives, found by the giver's page, the recipient's
   page, and the claim itself. Card first and bitcoin second. A card paid twice. The switches,
   the alert, and that neither secret is in the database or in a log statement.
-  **158 bugs reintroduced, 158 caught** (2026-11-20, `tools/christmas_mutations.py`, about
-  forty minutes on the Pi). Two runs taught something. The first, in phase 1, missed a gift
+  **The card and the pages (L).** The print view: who gets the code and when (never the
+  giver of a posted card, never before both parts are paid, never after the gift is gone),
+  the link's exact form, the QR code. The operator's list (no code in it), print view and
+  "posted", the reminder, and the 60-day clearing of addresses. The four pages mounted on a
+  real server: served when on, 404 when off, their files unreachable by eight spellings of
+  the path, the headers; and read as text: no `innerHTML`, nothing loaded from elsewhere,
+  codes only in fragments, the shop asking the server for its price. The price sources:
+  one down, one hanging, two left, one alone, two that disagree, one wildly wrong.
+  **190 bugs reintroduced, 190 caught** (2026-11-20, `tools/christmas_mutations.py`, about
+  an hour on the Pi). **The pages were also run once in a real browser** against a
+  throwaway instance (`tools/christmas_demo.sh`) — order, payment page, lock, print, redeem
+  — which is how the unreachable price source was found. The suite cannot do that. Two runs taught something. The first, in phase 1, missed a gift
   row born with the legacy `isPublic` default because a later statement repaired it, so
   `queue.js` is now also tested on its own. The second missed three, and one was a real
   gap: the operator's "paid" and "not paid" arriving together could leave a gift on hold

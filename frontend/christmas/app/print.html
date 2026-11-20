@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>SatWire Christmas · Karte drucken</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/christmas/gift.css?v=1">
+<style>
+.sheets{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:24px 0}
+.sheet{box-shadow:0 1px 2px rgba(0,0,0,.1),0 10px 26px rgba(20,30,25,.2)}
+@media (max-width:520px){.sheets{grid-template-columns:1fr}}
+/* On paper: two A5 pages, the card and nothing else. Printed double-sided they are one card. */
+@page{size:A5 portrait;margin:0}
+@media print{
+  body{background:#fff}
+  .top,footer,.screen{display:none !important}
+  main{max-width:none;margin:0;padding:0}
+  .sheets{display:block;margin:0}
+  .sheet{box-shadow:none;width:148mm;height:210mm;page-break-after:always;break-after:page;overflow:hidden}
+  .sheet .swc-face{width:148mm;height:210mm;aspect-ratio:auto}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="brand" href="/christmas">SatWire</a>
+  <div class="lang" role="group" aria-label="Sprache / Language">
+    <button type="button" data-set="de" aria-pressed="true">DE</button><button type="button" data-set="en" aria-pressed="false">EN</button>
+  </div>
+</div></div>
+<main>
+  <div class="screen" id="head"></div>
+  <div class="sheets" id="sheets"></div>
+</main>
+<footer>SatWire · satwire.io</footer>
+<script src="/christmas/card.js?v=1"></script>
+<script>
+// The print-at-home card. The order link is in the URL FRAGMENT; the card's content, with
+// its claim link and QR code, comes from /api/christmas/order/<link>/print — which answers
+// only for a print-at-home card whose gift can be redeemed.
+(function(){
+  var T={
+    de:{title:'Deine Karte zum Ausdrucken',lead:'Zwei Seiten im Format A5: Vorder- und Rückseite. Am schönsten auf festem Papier, beidseitig gedruckt.',
+      print:'Drucken',tip1:'Im Druckdialog: Papierformat A5, Ränder „Keine“, Skalierung 100 %, Hintergrundgrafiken an.',
+      tip2:'Beidseitig drucken und an der langen Kante wenden. Ohne A5-Papier: auf A4 mit 100 % drucken und ausschneiden.',
+      warn:'Der QR-Code auf der Rückseite ist das Geschenk. Wer ihn scannt, kann es einlösen. Zeig die Rückseite niemandem außer der beschenkten Person.',
+      back:'Zurück zur Bestellung',no:'Diese Karte kann gerade nicht gedruckt werden',busy:'Einen Moment …',gone:'Bestellung nicht gefunden'},
+    en:{title:'Your card, ready to print',lead:'Two A5 pages: front and back. Best on heavy paper, printed on both sides.',
+      print:'Print',tip1:'In the print dialog: paper size A5, margins “None”, scale 100 %, background graphics on.',
+      tip2:'Print on both sides and flip on the long edge. No A5 paper? Print on A4 at 100 % and cut it out.',
+      warn:'The QR code on the back is the gift. Whoever scans it can redeem it. Show the back to nobody but the person you are giving it to.',
+      back:'Back to the order',no:'This card cannot be printed right now',busy:'One moment …',gone:'Order not found'}
+  };
+  var S={lang:'de',token:decodeURIComponent((location.hash||'').replace(/^#/,'')),card:null,err:null,gone:false,langChosen:false};
+  try{var sl=localStorage.getItem('sw_xmas_lang');if(sl==='de'||sl==='en'){S.lang=sl;S.langChosen=true}}catch(e){}
+  var OK=/^[A-Za-z0-9_-]{22}$/.test(S.token);
+  function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='text')e.textContent=attrs[k];else if(k==='on')for(var ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else if(attrs[k]!=null)e.setAttribute(k,attrs[k])}
+    (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
+  function render(){
+    var t=T[S.lang], head=document.getElementById('head'), sheets=document.getElementById('sheets');
+    document.documentElement.lang=S.lang;
+    Array.prototype.forEach.call(document.querySelectorAll('.lang button'),function(b){b.setAttribute('aria-pressed',b.getAttribute('data-set')===S.lang)});
+    head.textContent=''; sheets.textContent='';
+    var orderLink=el('p',{},[el('a',{href:'/christmas/order#'+S.token,text:t.back})]);
+    if(S.gone||!OK){head.appendChild(el('h1',{text:t.gone}));return}
+    if(S.err){head.appendChild(el('h1',{text:t.no}));head.appendChild(el('p',{class:'lead',text:S.err}));head.appendChild(orderLink);return}
+    if(!S.card){head.appendChild(el('p',{class:'lead',text:t.busy}));return}
+    head.appendChild(el('h1',{text:t.title}));
+    head.appendChild(el('p',{class:'lead',text:t.lead}));
+    head.appendChild(el('p',{class:'note',text:t.warn}));
+    head.appendChild(el('p',{},[el('button',{class:'btn',type:'button',text:t.print,on:{click:function(){window.print()}}})]));
+    head.appendChild(el('p',{class:'muted',text:t.tip1}));
+    head.appendChild(el('p',{class:'muted',text:t.tip2}));
+    head.appendChild(orderLink);
+    // The card speaks the language it was ordered in, whatever this page is shown in.
+    sheets.appendChild(el('div',{class:'sheet'},[window.SatwireCard.front(S.card)]));
+    sheets.appendChild(el('div',{class:'sheet'},[window.SatwireCard.back(S.card,S.card.qrSvg,{scratch:false})]));
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.lang button'),function(b){b.addEventListener('click',function(){S.lang=this.getAttribute('data-set');S.langChosen=true;try{localStorage.setItem('sw_xmas_lang',S.lang)}catch(e){}render()})});
+  render();
+  if(OK)fetch('/api/christmas/order/'+encodeURIComponent(S.token)+'/print').then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,status:r.status,j:j}})}).then(function(x){
+    if(x.status===404){S.gone=true}else if(!x.ok){S.err=(x.j&&x.j.error)||T[S.lang].no}else{S.card=x.j;if(!S.langChosen&&(x.j.lang==='de'||x.j.lang==='en'))S.lang=x.j.lang}
+    render();
+  }).catch(function(){S.err=T[S.lang].no;render()});
+})();
+</script>
+</body>
+</html>

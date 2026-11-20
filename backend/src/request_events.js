@@ -84,6 +84,8 @@ const KINDS = Object.freeze({
     GIFT_CARD_CHECKOUT: 'gift_card_checkout',
     GIFT_CARD_PAID: 'gift_card_paid',
     GIFT_CARD_PAID_TWICE: 'gift_card_paid_twice',
+    // Option A: the operator marked the printed card as posted (or took that back).
+    GIFT_POSTED: 'gift_posted',
 });
 
 const MAX_DETAIL_CHARS = 2000;

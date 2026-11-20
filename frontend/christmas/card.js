@@ -1,0 +1,69 @@
+// frontend/christmas/card.js
+//
+// SatWire Christmas: how a gift card is drawn. ONE implementation, used by the giver's
+// print page (/christmas/print) and by the operator's (/admin/gifts.html), so the card a
+// giver prints at home and the card that is posted are the same card.
+//
+// The three motifs are PLACEHOLDERS until the paintings exist; each painting will need its
+// own message box (CHRISTMAS_PLAN.md, "The card"). Text goes in through textContent only.
+(function () {
+    var DEFS = "<svg width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\">\n  <defs>\n    <linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#16213A\"/><stop offset=\".42\" stop-color=\"#3E4D6B\"/><stop offset=\".62\" stop-color=\"#8A97AE\"/></linearGradient>\n    <linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6D7F96\"/><stop offset=\".34\" stop-color=\"#E7B9A0\"/><stop offset=\".5\" stop-color=\"#F3DDC4\"/></linearGradient>\n    <linearGradient id=\"g3\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#EFE3CC\"/><stop offset=\"1\" stop-color=\"#E2C9A0\"/></linearGradient>\n    <linearGradient id=\"ga1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#111B31\"/><stop offset=\"1\" stop-color=\"#263A56\"/></linearGradient><linearGradient id=\"ga2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7E8FA6\"/><stop offset=\"1\" stop-color=\"#EBC3A8\"/></linearGradient><linearGradient id=\"ga3\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#EFE3CC\"/><stop offset=\"1\" stop-color=\"#E3CDA6\"/></linearGradient>\n    <linearGradient id=\"silver\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#E4E6E8\"/><stop offset=\".45\" stop-color=\"#AEB3B8\"/><stop offset=\".55\" stop-color=\"#C9CDD1\"/><stop offset=\"1\" stop-color=\"#9097A0\"/></linearGradient>\n    <symbol id=\"m1\" viewBox=\"0 0 120 170\" preserveAspectRatio=\"none\"><rect width=\"120\" height=\"170\" fill=\"url(#ga1)\"/><g fill=\"#E9EEF5\"><circle cx=\"14\" cy=\"20\" r=\"0.6\"/><circle cx=\"30\" cy=\"44\" r=\"0.45\"/><circle cx=\"98\" cy=\"14\" r=\"0.5\"/><circle cx=\"108\" cy=\"40\" r=\"0.6\"/><circle cx=\"22\" cy=\"128\" r=\"0.5\"/><circle cx=\"100\" cy=\"140\" r=\"0.45\"/><circle cx=\"88\" cy=\"160\" r=\"0.6\"/><circle cx=\"12\" cy=\"156\" r=\"0.45\"/><circle cx=\"40\" cy=\"10\" r=\"0.4\"/><circle cx=\"84\" cy=\"36\" r=\"0.4\"/></g><g stroke=\"#C8892E\" stroke-width=\".8\" fill=\"none\" stroke-linecap=\"round\"><path d=\"M60 30 V52\"/><path d=\"M60 116 V134\"/><path d=\"M60 0 V8\" opacity=\".5\"/><path d=\"M60 156 V170\" opacity=\".5\"/></g><rect x=\"49\" y=\"8\" width=\"22\" height=\"22\" rx=\"3\" fill=\"#1B2A44\" stroke=\"#C8892E\" stroke-width=\".7\"/><rect x=\"53\" y=\"13.0\" width=\"14\" height=\"1.3\" rx=\".6\" fill=\"#5C6E8E\"/><rect x=\"53\" y=\"17.2\" width=\"10\" height=\"1.3\" rx=\".6\" fill=\"#5C6E8E\"/><rect x=\"53\" y=\"21.4\" width=\"12\" height=\"1.3\" rx=\".6\" fill=\"#5C6E8E\"/><rect x=\"49\" y=\"134\" width=\"22\" height=\"22\" rx=\"3\" fill=\"#1B2A44\" stroke=\"#C8892E\" stroke-width=\".7\"/><rect x=\"53\" y=\"139.0\" width=\"14\" height=\"1.3\" rx=\".6\" fill=\"#5C6E8E\"/><rect x=\"53\" y=\"143.2\" width=\"10\" height=\"1.3\" rx=\".6\" fill=\"#5C6E8E\"/><rect x=\"53\" y=\"147.4\" width=\"12\" height=\"1.3\" rx=\".6\" fill=\"#5C6E8E\"/><rect x=\"10\" y=\"52\" width=\"100\" height=\"64\" rx=\"4\" fill=\"#F4EFE6\" stroke=\"#C8892E\" stroke-width=\".8\"/><circle cx=\"103\" cy=\"116\" r=\"5.2\" fill=\"#C8892E\"/><text x=\"103\" y=\"118.3\" text-anchor=\"middle\" font-size=\"6.4\" fill=\"#F4EFE6\" font-family=\"Georgia,serif\">\u20bf</text></symbol>\n    <symbol id=\"m2\" viewBox=\"0 0 120 170\" preserveAspectRatio=\"none\"><rect width=\"120\" height=\"170\" fill=\"url(#ga2)\"/><g fill=\"#FFFFFF\"><circle cx=\"14\" cy=\"20\" r=\"0.6\"/><circle cx=\"30\" cy=\"44\" r=\"0.45\"/><circle cx=\"98\" cy=\"14\" r=\"0.5\"/><circle cx=\"108\" cy=\"40\" r=\"0.6\"/><circle cx=\"22\" cy=\"128\" r=\"0.5\"/><circle cx=\"100\" cy=\"140\" r=\"0.45\"/><circle cx=\"88\" cy=\"160\" r=\"0.6\"/><circle cx=\"12\" cy=\"156\" r=\"0.45\"/><circle cx=\"40\" cy=\"10\" r=\"0.4\"/><circle cx=\"84\" cy=\"36\" r=\"0.4\"/></g><g stroke=\"#FFF3DF\" stroke-width=\".8\" fill=\"none\" stroke-linecap=\"round\"><path d=\"M60 30 V52\"/><path d=\"M60 116 V134\"/><path d=\"M60 0 V8\" opacity=\".5\"/><path d=\"M60 156 V170\" opacity=\".5\"/></g><rect x=\"49\" y=\"8\" width=\"22\" height=\"22\" rx=\"3\" fill=\"#5B6B80\" stroke=\"#FFF3DF\" stroke-width=\".7\"/><rect x=\"53\" y=\"13.0\" width=\"14\" height=\"1.3\" rx=\".6\" fill=\"#A9B6C6\"/><rect x=\"53\" y=\"17.2\" width=\"10\" height=\"1.3\" rx=\".6\" fill=\"#A9B6C6\"/><rect x=\"53\" y=\"21.4\" width=\"12\" height=\"1.3\" rx=\".6\" fill=\"#A9B6C6\"/><rect x=\"49\" y=\"134\" width=\"22\" height=\"22\" rx=\"3\" fill=\"#5B6B80\" stroke=\"#FFF3DF\" stroke-width=\".7\"/><rect x=\"53\" y=\"139.0\" width=\"14\" height=\"1.3\" rx=\".6\" fill=\"#A9B6C6\"/><rect x=\"53\" y=\"143.2\" width=\"10\" height=\"1.3\" rx=\".6\" fill=\"#A9B6C6\"/><rect x=\"53\" y=\"147.4\" width=\"12\" height=\"1.3\" rx=\".6\" fill=\"#A9B6C6\"/><rect x=\"10\" y=\"52\" width=\"100\" height=\"64\" rx=\"4\" fill=\"#FBF6EE\" stroke=\"#FFF3DF\" stroke-width=\".8\"/><circle cx=\"103\" cy=\"116\" r=\"5.2\" fill=\"#FFF3DF\"/><text x=\"103\" y=\"118.3\" text-anchor=\"middle\" font-size=\"6.4\" fill=\"#FBF6EE\" font-family=\"Georgia,serif\">\u20bf</text></symbol>\n    <symbol id=\"m3\" viewBox=\"0 0 120 170\" preserveAspectRatio=\"none\"><rect width=\"120\" height=\"170\" fill=\"url(#ga3)\"/><g fill=\"#C9744A\"><circle cx=\"14\" cy=\"20\" r=\"0.6\"/><circle cx=\"30\" cy=\"44\" r=\"0.45\"/><circle cx=\"98\" cy=\"14\" r=\"0.5\"/><circle cx=\"108\" cy=\"40\" r=\"0.6\"/><circle cx=\"22\" cy=\"128\" r=\"0.5\"/><circle cx=\"100\" cy=\"140\" r=\"0.45\"/><circle cx=\"88\" cy=\"160\" r=\"0.6\"/><circle cx=\"12\" cy=\"156\" r=\"0.45\"/><circle cx=\"40\" cy=\"10\" r=\"0.4\"/><circle cx=\"84\" cy=\"36\" r=\"0.4\"/></g><g stroke=\"#7C3E33\" stroke-width=\".8\" fill=\"none\" stroke-linecap=\"round\"><path d=\"M60 30 V52\"/><path d=\"M60 116 V134\"/><path d=\"M60 0 V8\" opacity=\".5\"/><path d=\"M60 156 V170\" opacity=\".5\"/></g><rect x=\"49\" y=\"8\" width=\"22\" height=\"22\" rx=\"3\" fill=\"#B55B3A\" stroke=\"#7C3E33\" stroke-width=\".7\"/><rect x=\"53\" y=\"13.0\" width=\"14\" height=\"1.3\" rx=\".6\" fill=\"#E7B79B\"/><rect x=\"53\" y=\"17.2\" width=\"10\" height=\"1.3\" rx=\".6\" fill=\"#E7B79B\"/><rect x=\"53\" y=\"21.4\" width=\"12\" height=\"1.3\" rx=\".6\" fill=\"#E7B79B\"/><rect x=\"49\" y=\"134\" width=\"22\" height=\"22\" rx=\"3\" fill=\"#B55B3A\" stroke=\"#7C3E33\" stroke-width=\".7\"/><rect x=\"53\" y=\"139.0\" width=\"14\" height=\"1.3\" rx=\".6\" fill=\"#E7B79B\"/><rect x=\"53\" y=\"143.2\" width=\"10\" height=\"1.3\" rx=\".6\" fill=\"#E7B79B\"/><rect x=\"53\" y=\"147.4\" width=\"12\" height=\"1.3\" rx=\".6\" fill=\"#E7B79B\"/><rect x=\"10\" y=\"52\" width=\"100\" height=\"64\" rx=\"4\" fill=\"#FFFDF8\" stroke=\"#7C3E33\" stroke-width=\".8\"/><circle cx=\"103\" cy=\"116\" r=\"5.2\" fill=\"#7C3E33\"/><text x=\"103\" y=\"118.3\" text-anchor=\"middle\" font-size=\"6.4\" fill=\"#FFFDF8\" font-family=\"Georgia,serif\">\u20bf</text></symbol>\n    <symbol id=\"scr\" viewBox=\"0 0 38 38\">\n      <rect width=\"38\" height=\"38\" rx=\"2\" fill=\"#fff\"/>\n      <path class=\"qrp\" transform=\"translate(2 2)\" fill=\"#1F2A24\" d=\"\"/>\n      <path d=\"M15 0 L36 0 Q38 0 38 2 L38 36 Q38 38 36 38 L2 38 Q0 38 0 36 L0 17 C4 15 6 18 9 13 C11 9 14 11 13 6 C12 3 15 2 15 0 Z\" fill=\"url(#silver)\"/>\n    </symbol>\n    <symbol id=\"ornm\" viewBox=\"0 0 24 34\">\n      <line x1=\"12\" y1=\"0\" x2=\"12\" y2=\"8\" stroke=\"#9C7A3C\" stroke-width=\".5\"/>\n      <circle cx=\"12\" cy=\"20\" r=\"10\" fill=\"none\" stroke=\"#C8892E\" stroke-width=\".8\"/>\n      <text x=\"12\" y=\"24.2\" text-anchor=\"middle\" font-size=\"12\" fill=\"#C8892E\" font-family=\"Georgia,serif\">\u20bf</text>\n    </symbol>\n  </defs>\n</svg>";
+    var CSS = "\n.swc-face{position:relative;aspect-ratio:148/210;container-type:inline-size;background:#FBF8F2;overflow:hidden;--serif:\"Iowan Old Style\",\"Palatino Linotype\",Palatino,\"Book Antiqua\",Georgia,serif;--sans:-apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,Roboto,Helvetica,Arial,sans-serif}\n.swc-front .paint{position:absolute;left:9.46%;top:6.67%;width:81.08%;height:80.81%}\n.swc-front .paint svg{width:100%;height:100%;display:block}\n.swc-front .cap{position:absolute;left:0;right:0;bottom:4.2%;text-align:center;font:italic 2.4cqw var(--serif);color:#5E5B52}\n.swc-front .fmsg{position:absolute;left:18.92%;width:62.16%;top:33.33%;height:26.67%;overflow:hidden;display:flex;align-items:center;justify-content:center}\n.swc-front .fmsg span{font:2.7cqw/1.45 var(--serif);color:#1F2A24;text-align:center;white-space:pre-wrap;overflow-wrap:break-word;max-height:100%}\n.swc-front .fmsg.long span{font-size:2.2cqw}\n.swc-back .how{position:absolute;top:21%;left:12%;right:12%;text-align:center;font:2.9cqw/1.9 var(--serif);color:#1F2A24}\n.swc-back .how b{display:block;font:600 2.2cqw var(--sans);letter-spacing:.24em;text-transform:uppercase;color:#6B6A62;margin-bottom:3cqw}\n.swc-back .how span{display:block}\n.swc-back .orn{position:absolute;top:3.8%;left:50%;width:12cqw;transform:translateX(-50%)}\n.swc-back .qr{position:absolute;top:55%;left:50%;width:27cqw;transform:translateX(-50%);background:#fff;padding:1cqw}\n.swc-back .qr svg{display:block;width:100%;height:auto}\n.swc-back .valid{position:absolute;top:86.5%;left:8%;right:8%;text-align:center;font:1.9cqw/1.5 var(--sans);color:#6B6A62}\n.swc-back .url{position:absolute;bottom:4.2%;left:0;right:0;text-align:center;font:2.1cqw var(--sans);letter-spacing:.2em;color:#9C7A3C}\n";
+    var T = {
+        de: { title: 'So löst du dein Geschenk ein', s1: '1 · Feld freirubbeln', s2: '2 · QR-Code scannen', s3: '3 · Wallet wählen, fertig',
+            s1b: '1 · QR-Code scannen', s2b: '2 · Wallet wählen', s3b: '3 · Fertig', cap: 'Platzhalter-Motiv', from: 'Einlösbar ab ', until: 'Gültig bis ' },
+        en: { title: 'How to redeem your gift', s1: '1 · Scratch the field', s2: '2 · Scan the QR code', s3: '3 · Choose a wallet, done',
+            s1b: '1 · Scan the QR code', s2b: '2 · Choose a wallet', s3b: '3 · Done', cap: 'Placeholder painting', from: 'Redeemable from ', until: 'Valid until ' }
+    };
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function day(iso, lang) { try { return new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : 'de-AT', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return String(iso).slice(0, 10); } }
+    function ensure() {
+        if (document.getElementById('swc-defs')) return;
+        var holder = el('div'); holder.id = 'swc-defs'; holder.innerHTML = DEFS; document.body.appendChild(holder);
+        var style = el('style'); style.textContent = CSS; document.head.appendChild(style);
+    }
+    function use(id, cls, viewBox) {
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        if (cls) svg.setAttribute('class', cls);
+        if (viewBox) svg.setAttribute('viewBox', viewBox);
+        var u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); svg.appendChild(u);
+        return svg;
+    }
+    /** Side 1: the painting with the giver's message on it. */
+    function front(card) {
+        ensure();
+        var t = T[card.lang === 'en' ? 'en' : 'de'];
+        var motif = ['1', '2', '3'].indexOf(String(card.motif)) >= 0 ? String(card.motif) : '1';
+        var face = el('div', 'swc-face swc-front');
+        var paint = el('div', 'paint'); paint.appendChild(use('m' + motif)); face.appendChild(paint);
+        var box = el('div', 'fmsg' + (String(card.message || '').length > 170 ? ' long' : '')); box.appendChild(el('span', null, card.message || '')); face.appendChild(box);
+        face.appendChild(el('div', 'cap', t.cap));
+        return face;
+    }
+    /**
+     * Side 2: how to redeem, and the QR code. `qrSvg` is the server's own SVG for the claim
+     * link. `scratch: true` is the posted card, whose code sits under a scratch-off sticker.
+     */
+    function back(card, qrSvg, opts) {
+        ensure();
+        var lang = card.lang === 'en' ? 'en' : 'de', t = T[lang], scratch = !!(opts && opts.scratch);
+        var face = el('div', 'swc-face swc-back');
+        face.appendChild(use('ornm', 'orn', '0 0 24 34'));
+        var how = el('div', 'how'); how.appendChild(el('b', null, t.title));
+        how.appendChild(el('span', null, scratch ? t.s1 : t.s1b)); how.appendChild(el('span', null, scratch ? t.s2 : t.s2b)); how.appendChild(el('span', null, scratch ? t.s3 : t.s3b));
+        face.appendChild(how);
+        var qr = el('div', 'qr');
+        var doc = new DOMParser().parseFromString(String(qrSvg || ''), 'image/svg+xml');
+        if (doc.documentElement && doc.documentElement.nodeName.toLowerCase() === 'svg' && !doc.querySelector('script, foreignObject')) {
+            qr.appendChild(document.importNode(doc.documentElement, true));
+        }
+        face.appendChild(qr);
+        var lines = [];
+        if (card.redeemableFrom) lines.push(t.from + day(card.redeemableFrom, lang));
+        if (card.expiresAt) lines.push(t.until + day(card.expiresAt, lang));
+        face.appendChild(el('div', 'valid', lines.join(' · ')));
+        face.appendChild(el('div', 'url', 'satwire.io'));
+        return face;
+    }
+    window.SatwireCard = { front: front, back: back };
+})();

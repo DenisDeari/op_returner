@@ -301,8 +301,9 @@ async function onHeld(db, row, config = appConfig, { paidSats } = {}) {
         events.record(db, row.id, events.KINDS.GIFT_HELD,
             `${paidSats ?? '?'} sats received; ${row.amountToSend || '?'} sats held as a gift until it is claimed`);
         console.log(`[Gifts] ${row.id} is paid and held (gift ${row.giftId}).`);
-        const gift = await dbGet(db, 'SELECT cardOption, cardPayment, redeemableFrom, expiresAt FROM gifts WHERE id = ?', [row.giftId]);
+        const gift = await dbGet(db, 'SELECT cardOption, cardPayment, cardPaidAt, redeemableFrom, expiresAt FROM gifts WHERE id = ?', [row.giftId]);
         notifier.notifyGiftHeld({
+            cardPaid: gift ? !!gift.cardPaidAt : false,
             requestId: row.id,
             amount: paidSats,
             giftSats: row.amountToSend,
@@ -397,6 +398,10 @@ function publicOrderView(gift, request, now = new Date()) {
         locked: !!gift.lockedAt,
         canLock: request.status === HELD,
         canTakeBack: request.status === HELD && !request.archivedAt,
+        // Option B: the giver prints the card themselves, from the moment both parts are
+        // paid until the gift is redeemed or taken back. Option A: whether we posted it.
+        printable: gift.cardOption === 'B' && isPrintable(gift, request),
+        posted: gift.cardOption === 'A' ? !!gift.postedAt : null,
         // A gift goes back the way it was paid, and it is exactly the gift that goes back.
         takeBackVia: lightning ? 'lightning' : 'onchain',
         takeBackSats: gift.giftSats,
@@ -425,6 +430,46 @@ function publicOrderView(gift, request, now = new Date()) {
             city: gift.shipCity,
             country: gift.shipCountry,
         } : null,
+    };
+}
+
+// --- The card itself --------------------------------------------------------------------
+
+/**
+ * The link the card's QR code carries. The code is in the FRAGMENT: a browser never sends
+ * that part to a server, so opening the link puts the code in no access log and no
+ * Referer header; the page reads it and asks the API.
+ *
+ * THIS FORMAT IS PRINTED ON PAPER. Changing it orphans every card already made.
+ */
+function claimUrl(giftId, config = appConfig) {
+    return `${config.PUBLIC_BASE_URL}/g#${claimCode(giftId, config)}`;
+}
+
+/**
+ * Whether a card for this gift may exist right now: both parts are paid and the gift is
+ * waiting to be redeemed. Before that there is nothing to give away; after it the code is
+ * spent, and a freshly printed card would be a lie.
+ */
+function isPrintable(gift, request) {
+    return !!gift && !!request && request.status === HELD && !request.archivedAt && !!gift.cardPaidAt;
+}
+
+/**
+ * Everything that is printed on a card. The only place outside the recipient's own request
+ * where a claim code leaves the service — so it is handed out only by the two callers that
+ * print: the giver of a print-at-home card, and the operator.
+ */
+function printView(gift, request, config = appConfig) {
+    return {
+        cardOption: gift.cardOption,
+        motif: gift.motif,
+        lang: gift.lang,
+        message: request.message,
+        giftSats: gift.giftSats,
+        redeemableFrom: gift.redeemableFrom,
+        expiresAt: gift.expiresAt,
+        claimUrl: claimUrl(gift.id, config),
     };
 }
 
@@ -474,6 +519,36 @@ async function redactAbandonedShipping(db) {
     return result.changes;
 }
 
+// How long a posted card's address is kept: long enough to answer "it never arrived".
+const POSTED_ADDRESS_DAYS = 60;
+
+/**
+ * Clears the postal address of a card that no longer needs one: posted more than 60 days
+ * ago, or never posted and never going to be, because the gift went back to its giver.
+ *
+ * @returns {Promise<number>} how many addresses were cleared
+ */
+async function redactFinishedShipping(db, now = new Date()) {
+    const cutoff = new Date(now.getTime() - POSTED_ADDRESS_DAYS * 86400000).toISOString();
+    const result = await dbRun(
+        db,
+        `UPDATE gifts
+         SET shipName = NULL, shipLine1 = NULL, shipLine2 = NULL, shipPostcode = NULL,
+             shipCity = NULL, shipCountry = NULL, shipRedactedAt = ?
+         WHERE shipRedactedAt IS NULL
+           AND shipName IS NOT NULL
+           AND (
+               (postedAt IS NOT NULL AND postedAt < ?)
+               OR (postedAt IS NULL AND requestId IN (SELECT id FROM requests WHERE status = 'refunded' AND refundTxId IS NOT NULL))
+           )`,
+        [now.toISOString(), cutoff]
+    );
+    if (result.changes > 0) {
+        console.log(`[Gifts] Cleared the postal address of ${result.changes} gift(s) whose card is long posted or will never be.`);
+    }
+    return result.changes;
+}
+
 module.exports = {
     HELD,
     PAYING,
@@ -494,4 +569,8 @@ module.exports = {
     publicOrderView,
     findByOrderToken,
     redactAbandonedShipping,
+    redactFinishedShipping,
+    claimUrl,
+    isPrintable,
+    printView,
 };

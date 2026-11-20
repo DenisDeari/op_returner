@@ -356,6 +356,9 @@ const GIFT_COLUMN_MIGRATIONS = [
     'ADD COLUMN returnDestination TEXT',
     // The Stripe payment that paid for the card (stripe_card.js), for a refund by hand.
     'ADD COLUMN stripePaymentIntent TEXT',
+    // Option A: when the operator put the printed card in the post. Its postal address is
+    // cleared 60 days later (gifts.js redactFinishedShipping).
+    'ADD COLUMN postedAt TEXT',
 ];
 
 // Stripe webhook events that concerned one of our gift cards, by Stripe's own event id.

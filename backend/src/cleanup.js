@@ -462,6 +462,7 @@ async function cleanupOldRequests(db) {
         // not cost the webhook sweep below.
         try {
             await gifts.redactAbandonedShipping(db);
+            await gifts.redactFinishedShipping(db);
         } catch (error) {
             console.error('[Cleanup] Could not clear abandoned gift addresses:', error.message);
         }
