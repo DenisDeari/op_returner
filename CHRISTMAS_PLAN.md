@@ -160,25 +160,19 @@ E-mail, server-side PDF, user accounts, automatic return at expiry (the giver pu
 
 | Phase | State |
 |---|---|
-| 1. Hold | **Built 2026-11-20** on branch `christmas` (worktree `~/sw_christmas_wt` on the Pi). Order, price, payment, hold, every guard. 163 assertions. **Not deployed, not merged** — see below |
+| 1. Hold | **Built and deployed 2026-11-20** (commit `0530afe`), switched off. Order, price, payment, hold, every guard. `christmas.js`, 163 assertions. Further phases are built on branch `christmas` in the worktree `~/sw_christmas_wt` on the Pi, never in the live checkout |
 | 2. Claim and pull-back | not started |
 | 3. Stripe | not started. `cardPayment: 'stripe'` is refused at intake until it is |
 | 4. Pages | not started. `entwurf.html` is still a static draft that calls no API |
 | 5. Rehearsal | not started |
 
-### To deploy phase 1
+### Decided for phase 2 (operator, 2026-11-20)
 
-It changes the three statements that record a payment, so it goes out like any money-path
-change: every suite against the tree first, then one restart.
-
-1. Move `~/op_returner_tests/pending/christmas.js` up into `~/op_returner_tests/`. It is
-   parked in `pending/` because the suites default to the live tree, which does not have
-   `gifts.js` until the merge.
-2. Fast-forward `main` to `christmas` in the live checkout, run all seventeen suites, then
-   `docker restart op_returner`. The schema change (one column, one table) was rehearsed
-   against a copy of the production database on 2026-11-20: 102 rows unchanged, nothing
-   stranded, a second boot clean.
-3. Nothing is visible afterwards: `CHRISTMAS_ENABLED` is unset, so `/api/christmas/*` is 404.
+| Topic | Decision |
+|---|---|
+| What a pull-back returns | **Exactly the gift.** The reserve pays for sending it back; the card price stays |
+| Which way a pull-back goes | **The way it was paid.** Paid on-chain: to a bitcoin address the giver names. Paid over Lightning: over Lightning. No cross-rail return |
+| Lightning destination at a claim | **A Lightning address or a pasted invoice** for the gift amount |
 
 ### What phase 1 settled that this plan had left open
 
@@ -242,6 +236,6 @@ Found while building phase 1; none of it is done.
 | `frontend/christmas/formats.html` | The painter's brief. Deliberately bare — the operator cut three richer versions |
 | `tools/christmas_formats/` | Generator for the brief (`gen3.py`, `art.py`); writes `formats.html` into the current directory |
 | `backend/src/gifts.js`, `gift_pricing.js`, `eur_rate.js`, `routes/christmas.js` | Phase 1 |
-| `~/op_returner_tests/pending/christmas.js` | Its suite. Outside the repo, like every other one; moves up one directory when phase 1 is deployed |
+| `~/op_returner_tests/christmas.js` | Its suite. Outside the repo, like every other one |
 | `tools/christmas_mutations.py` | Reintroduces 52 bugs into a copy of `backend/src`, one at a time, and checks the suite catches each |
 | Bubby's Stripe code | `~/code/snp/routers/subscriptions.py` on the operator's Mac — subscription mode, a pattern to follow, not code to reuse |
