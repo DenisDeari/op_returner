@@ -6,6 +6,7 @@ const chainProviders = require('../chain_providers');
 const notifier = require('../notifier');
 const events = require('../request_events');
 const lightning = require('../lightning');
+const gifts = require('../gifts');
 
 /**
  * Resolves the payer's address for a payment transaction, so a failed request can be
@@ -89,6 +90,7 @@ function createWebhookRouter(db, rootNode, config) {
             console.log(`[Webhook] Processing TX ${txHash}, Confirmations: ${confirmations}`);
 
             let paymentProcessedForRequestObject = null;
+            let giftHeld = false;
 
             for (const output of outputs) {
                 if (!output.addresses || !Array.isArray(output.addresses)) continue;
@@ -143,20 +145,32 @@ function createWebhookRouter(db, rootNode, config) {
                         if (chainConfirmations >= 1 && isSufficientAmount) {
                             console.log(`[Webhook] Payment VALID for request ${matched.id}`);
                             events.record(db, matched.id, events.KINDS.PAYMENT_CONFIRMED, `${paidValue} sats, ${chainConfirmations} conf, tx ${txHash}`);
-                            await dbRun(
+                            // The status comes from the ROW, in SQL: 'gift_held' for a
+                            // Christmas gift, 'payment_confirmed' for everything else. A
+                            // gift is paid now and published only when it is claimed, so
+                            // it must never reach the status fulfilment locks on.
+                            const recorded = await dbRun(
                                 db,
                                 `UPDATE requests
-                                 SET status = ?, paymentTxId = ?, paymentReceivedSatoshis = ?,
+                                 SET status = ${gifts.PAID_STATUS_SQL}, paymentTxId = ?, paymentReceivedSatoshis = ?,
                                      paymentConfirmationCount = ?, paymentConfirmedAt = ?,
                                      refundAddress = COALESCE(refundAddress, ?)
                                  WHERE id = ? AND (status = ? OR status = ?)`,
                                 [
-                                    'payment_confirmed', txHash, paidValue,
+                                    txHash, paidValue,
                                     chainConfirmations, new Date().toISOString(),
                                     payerAddress,
                                     matched.id, 'pending_payment', 'payment_detected'
                                 ]
                             );
+                            if (gifts.isGiftRow(matched)) {
+                                // Held, not published: nothing is handed to fulfilment below.
+                                if (recorded.changes === 1) {
+                                    await gifts.onHeld(db, matched, config, { paidSats: paidValue });
+                                }
+                                giftHeld = true;
+                                break;
+                            }
                             paymentProcessedForRequestObject = {
                                 ...matched,
                                 paymentTxId: txHash,
@@ -208,7 +222,7 @@ function createWebhookRouter(db, rootNode, config) {
                         }
                     }
                 }
-                if (paymentProcessedForRequestObject) break; // Request found, break outer loop
+                if (paymentProcessedForRequestObject || giftHeld) break; // Request found, break outer loop
             }
 
             if (paymentProcessedForRequestObject) {
@@ -222,6 +236,8 @@ function createWebhookRouter(db, rootNode, config) {
                 } else {
                     console.log(`[Webhook] OP_RETURN failed for ${paymentProcessedForRequestObject.id}: ${result.error}`);
                 }
+            } else if (giftHeld) {
+                console.log('[Webhook] Gift payment recorded and held; nothing to publish until it is claimed.');
             } else {
                 console.log("[Webhook] No new, actionable request identified in this event.");
             }

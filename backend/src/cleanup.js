@@ -5,6 +5,7 @@ const chainProviders = require('./chain_providers');
 const notifier = require('./notifier');
 const { dbAll, dbRun } = require('./db_utils');
 const events = require('./request_events');
+const gifts = require('./gifts');
 
 // Never verify more than this many addresses per pass, to stay within provider rate limits.
 const MAX_CHAIN_CHECKS_PER_PASS = 25;
@@ -90,12 +91,19 @@ async function retireStaleWebhooks(db) {
     // production carry a hook id that was never marked retired; without this they would
     // stay that way forever, quietly holding a quota the payment path depends on.
     // Deleting twice is harmless: BlockCypher answers 404 and deleteWebhook swallows it.
+    //
+    // A held Christmas gift counts as settled HERE, and only here: its payment has
+    // arrived, which is all its hooks were for, and it may wait a year to be claimed —
+    // two hooks held open per gift for that long would spend the allowance every new
+    // order's payment detection depends on.
+    const SETTLED_SQL = `(opReturnTxId IS NOT NULL OR refundTxId IS NOT NULL
+                          OR (giftId IS NOT NULL AND status = 'gift_held' AND paymentTxId IS NOT NULL))`;
     const settled = await dbAll(
         db,
         `SELECT id, address, blockcypherHookId FROM requests
          WHERE blockcypherHookId IS NOT NULL
            AND webhooksRetiredAt IS NULL
-           AND (opReturnTxId IS NOT NULL OR refundTxId IS NOT NULL)
+           AND ${SETTLED_SQL}
          ORDER BY createdAt ASC`
     );
 
@@ -106,7 +114,7 @@ async function retireStaleWebhooks(db) {
             `UPDATE requests SET webhooksRetiredAt = ?
              WHERE id = ?
                AND webhooksRetiredAt IS NULL
-               AND (opReturnTxId IS NOT NULL OR refundTxId IS NOT NULL)`,
+               AND ${SETTLED_SQL}`,
             [stamp, row.id]
         );
         if (claim.changes !== 1) continue;
@@ -449,6 +457,14 @@ async function cleanupOldRequests(db) {
         await retireStaleWebhooks(db);
         await archiveAbandonedRequests(db);
         await redactOldArchivedRequests(db);
+        // After the archive pass, so an order archived a moment ago loses its postal
+        // address in the same run. Its own try/catch: a problem with the gifts table must
+        // not cost the webhook sweep below.
+        try {
+            await gifts.redactAbandonedShipping(db);
+        } catch (error) {
+            console.error('[Cleanup] Could not clear abandoned gift addresses:', error.message);
+        }
         await sweepOrphanedWebhooks(db);
     } catch (error) {
         console.error('[Cleanup] Error during cleanup:', error.message);

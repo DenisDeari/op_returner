@@ -1,8 +1,9 @@
 # SatWire Christmas — build plan
 
-Written 2026-11-20 from a long design session with the operator. Nothing in `backend/src/`
-has been touched yet. Read `CLAUDE.md` first; this file only adds what is specific to the
-gift product. Everything under **Decided** is the operator's decision — do not reopen it.
+Written 2026-11-20 from a long design session with the operator. **Phase 1 (Hold) is built**
+— see *Where the build stands* at the end, and `CLAUDE.md`, "SatWire Christmas", for how it
+works. Phases 2–5 are not. Read `CLAUDE.md` first; this file only adds what is specific to
+the gift product. Everything under **Decided** is the operator's decision — do not reopen it.
 
 ## What it is
 
@@ -155,6 +156,84 @@ E-mail, server-side PDF, user accounts, automatic return at expiry (the giver pu
 - Message length: the draft allows 280 characters; the OP_RETURN size is part of the reserve.
 - The artwork itself: the painter works from `/christmas/formats`.
 
+## Where the build stands
+
+| Phase | State |
+|---|---|
+| 1. Hold | **Built 2026-11-20** on branch `christmas` (worktree `~/sw_christmas_wt` on the Pi). Order, price, payment, hold, every guard. 163 assertions. **Not deployed, not merged** — see below |
+| 2. Claim and pull-back | not started |
+| 3. Stripe | not started. `cardPayment: 'stripe'` is refused at intake until it is |
+| 4. Pages | not started. `entwurf.html` is still a static draft that calls no API |
+| 5. Rehearsal | not started |
+
+### To deploy phase 1
+
+It changes the three statements that record a payment, so it goes out like any money-path
+change: every suite against the tree first, then one restart.
+
+1. Move `~/op_returner_tests/pending/christmas.js` up into `~/op_returner_tests/`. It is
+   parked in `pending/` because the suites default to the live tree, which does not have
+   `gifts.js` until the merge.
+2. Fast-forward `main` to `christmas` in the live checkout, run all seventeen suites, then
+   `docker restart op_returner`. The schema change (one column, one table) was rehearsed
+   against a copy of the production database on 2026-11-20: 102 rows unchanged, nothing
+   stranded, a second boot clean.
+3. Nothing is visible afterwards: `CHRISTMAS_ENABLED` is unset, so `/api/christmas/*` is 404.
+
+### What phase 1 settled that this plan had left open
+
+- **The reserve covers the Lightning payout fee too**, not only a transaction. phoenixd
+  charges 0.4 % + 4 sat to pay a gift out, which is 4,004 sats on a million-sat gift — more
+  than the on-chain claim at a low fee rate. The reserve is the larger of the two paths.
+- **No service fee on a gift.** The card is the price. The bitcoin payment is gift + reserve
+  (+ the card, if paid in bitcoin).
+- **The gift amount lives on the request row** (`amountToSend`, no `targetAddress`), so a
+  held row describes itself and the treasury's reservation needs no join.
+- **The treasury ceiling was not raised.** A gift gets its own, `GIFT_TREASURY_MAX_SPEND_SATS`,
+  passed to `canFund` for a gift only.
+- **The expiry counts from the day the code becomes redeemable**, and start + validity must
+  end within a year of purchase. A code that starts in two months cannot also run twelve.
+- **Message: 280 characters**, priced by its on-chain bytes, held to the live text limit.
+- **Postage countries are provisional:** the EU, plus CH, GB, IS, LI and NO
+  (`config.js` `GIFT_SHIP_COUNTRIES`).
+
+### What phase 2 must not forget
+
+Found while building phase 1; none of it is done.
+
+1. **A claimed gift must never be auto-refunded to its payer.** On a claim the row goes to
+   `payment_confirmed` and the ordinary machinery takes over — including
+   `fulfillRequest`'s auto-refund and `reconcile.js` `refundStrandedRequests`, which send a
+   terminally failed order's money to `refundAddress`, the address the payment *came from*.
+   For a gift that is often an exchange's hot wallet. A gift whose claim fails for good has
+   to go back to `gift_held` (or to a human), not to that address.
+2. **Refuse a recipient address whose output is larger than 43 vBytes.** The price covers
+   the five standard types; bitcoinjs also accepts future witness versions.
+3. **`treasury.js` still enforces the ordinary 250,000-sat ceiling when it spends.** A
+   Lightning-paid gift claimed on-chain needs the gift ceiling passed in for that request —
+   not the global raised.
+4. **A Lightning claim needs phoenixd to hold the gift.** For a gift that was paid on-chain,
+   the money is in the payment UTXO, not in phoenixd. Check the balance before offering
+   Lightning at the claim, and treat "cannot pay right now" as "try on-chain, or later" —
+   never as a failed claim.
+5. **Once a Lightning-paid gift has been paid out over Lightning**, the treasury owes it
+   only the message transaction. `rowTreasuryCost` counts the whole gift until the row is
+   published; decide whether that brief over-reservation matters.
+6. **The giver's fee rate was chosen up to a year earlier.** At the 2 sat/vB floor a claim
+   transaction can sit unconfirmed when the mempool is full. The claim page should say so
+   rather than promise minutes.
+7. **phoenixd buys inbound liquidity when it needs it** — about 1 % plus a mining fee on
+   2,000,000 sats at a time. A large Lightning-paid gift can cost the service that; it is
+   not in the giver's price.
+8. **Kommando and the old admin panel do not know `gift_held`.** Kommando labels it
+   "gift held" by fallback and offers a Refund button for any row holding money; the server
+   refuses it (409), which is safe but not helpful. Give the status a label, drop the
+   buttons for it, and keep held gifts out of its "needs attention" list (repo
+   `NetWorthTracker`, `frontend/src/lib/satwire.ts`).
+9. `gifts` has no column migrations yet. Phase 2 will need some (claimed-at, payout
+   reference, lock); add a `GIFT_COLUMN_MIGRATIONS` list to `schema.js` the way
+   `REQUEST_COLUMN_MIGRATIONS` works, and run it in `database.js`.
+
 ## Where things are
 
 | | |
@@ -162,4 +241,7 @@ E-mail, server-side PDF, user accounts, automatic return at expiry (the giver pu
 | `frontend/christmas/entwurf.html` | The approved draft of the sales page (static, no backend). The operator said it looks great |
 | `frontend/christmas/formats.html` | The painter's brief. Deliberately bare — the operator cut three richer versions |
 | `tools/christmas_formats/` | Generator for the brief (`gen3.py`, `art.py`); writes `formats.html` into the current directory |
+| `backend/src/gifts.js`, `gift_pricing.js`, `eur_rate.js`, `routes/christmas.js` | Phase 1 |
+| `~/op_returner_tests/pending/christmas.js` | Its suite. Outside the repo, like every other one; moves up one directory when phase 1 is deployed |
+| `tools/christmas_mutations.py` | Reintroduces 52 bugs into a copy of `backend/src`, one at a time, and checks the suite catches each |
 | Bubby's Stripe code | `~/code/snp/routers/subscriptions.py` on the operator's Mac — subscription mode, a pattern to follow, not code to reuse |

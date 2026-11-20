@@ -265,6 +265,14 @@ async function refundStrandedRequests(db, rootNode, config) {
 /**
  * Anything that took money and delivered neither an OP_RETURN nor a refund.
  * Logged loudly every pass so it cannot go unnoticed.
+ *
+ * ONE exception, and it is as narrow as it can be made: a Christmas gift that is paid and
+ * waiting to be claimed (gifts.js). It matches the three terms above by design — the money
+ * is in, nothing is delivered — for as long as a year, and reporting every one of them as
+ * stranded on every pass would bury the row this report exists for. It is excluded only
+ * while it is BOTH a gift and in 'gift_held'; a gift in any other state is an ordinary
+ * order again and is reported like one. Held gifts are counted separately, below, so they
+ * are never invisible either.
  */
 async function reportStrandedFunds(db) {
     const stranded = await dbAll(
@@ -273,7 +281,8 @@ async function reportStrandedFunds(db) {
          FROM requests
          WHERE paymentTxId IS NOT NULL
            AND opReturnTxId IS NULL
-           AND refundTxId IS NULL`,
+           AND refundTxId IS NULL
+           AND NOT (giftId IS NOT NULL AND status = 'gift_held')`,
         []
     );
 
@@ -287,6 +296,28 @@ async function reportStrandedFunds(db) {
         );
     }
     return stranded;
+}
+
+/**
+ * Paid Christmas gifts waiting to be claimed: how many, and how much the service is
+ * holding for them. Said on every pass, because reportStrandedFunds deliberately does not.
+ *
+ * NOTHING IN THIS FILE ACTS ON A HELD GIFT. Every pass above selects its candidates by an
+ * explicit status, and 'gift_held' is on none of those lists — that, and not this report,
+ * is what keeps a gift from being published before it is claimed or refunded behind the
+ * giver's back. If you add a pass, select by status the same way.
+ */
+async function reportHeldGifts(db) {
+    const rows = await dbAll(
+        db,
+        `SELECT COUNT(*) AS count, COALESCE(SUM(amountToSend), 0) AS giftSats
+         FROM requests
+         WHERE giftId IS NOT NULL AND status = 'gift_held'
+           AND opReturnTxId IS NULL AND refundTxId IS NULL`,
+        []
+    );
+    const held = rows[0] || { count: 0, giftSats: 0 };
+    return { count: held.count || 0, giftSats: held.giftSats || 0 };
 }
 
 // A pass makes real Bitcoin transactions. If one runs long, the interval timer must not
@@ -311,13 +342,15 @@ async function runReconciliation(db, rootNode, config) {
         const retried = await retryFailedRequests(db, rootNode, config);
         const refunded = await refundStrandedRequests(db, rootNode, config);
         const stranded = await reportStrandedFunds(db);
+        const heldGifts = await reportHeldGifts(db);
 
         console.log(
             `[Reconcile] Pass complete. Unstuck: ${unstuck}, driven: ${driven}, retried: ${retried}, ` +
             `refunded: ${refunded}, still stranded: ${stranded.length}` +
+            (heldGifts.count ? `, gifts held: ${heldGifts.count} (${heldGifts.giftSats} sats)` : '') +
             (invoices.checked ? `, Lightning invoices checked: ${invoices.checked} (paid ${invoices.paid}, expired ${invoices.expired})` : '')
         );
-        return { unstuck, driven, retried, refunded, stranded: stranded.length, invoices };
+        return { unstuck, driven, retried, refunded, stranded: stranded.length, heldGifts, invoices };
     } catch (error) {
         console.error('[Reconcile] Reconciliation pass failed:', error);
         return { error: error.message };
@@ -326,4 +359,4 @@ async function runReconciliation(db, rootNode, config) {
     }
 }
 
-module.exports = { runReconciliation, reportStrandedFunds, isPermanentReason, isNoRefundReason };
+module.exports = { runReconciliation, reportStrandedFunds, reportHeldGifts, isPermanentReason, isNoRefundReason };

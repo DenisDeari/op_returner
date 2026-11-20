@@ -47,6 +47,9 @@ const notifier = require('./notifier');
 const events = require('./request_events');
 const { dbGet, dbAll, dbRun } = require('./db_utils');
 const { isPermanentReason, isNoRefundReason } = require('./failure_reasons');
+const gifts = require('./gifts');
+const giftPricing = require('./gift_pricing');
+const payload = require('./payload');
 
 const LIGHTNING = 'lightning';
 const LN_TX_PREFIX = 'ln:';
@@ -372,6 +375,14 @@ function quote({ messageBytes, targetAddress, feeRate, amountToSend }, config = 
  * not part of the price.
  */
 function rowTreasuryCost(row, config = appConfig) {
+    // A Christmas gift is not priced like an order: until it is claimed the treasury may
+    // have to pay the whole gift out on-chain, and that — not the fee alone — is what it
+    // has promised. See gift_pricing.js.
+    if (gifts.isGiftRow(row)) {
+        let bytes = 0;
+        try { bytes = payload.byteLength(row.message, row.payloadKind); } catch { bytes = 0; }
+        return giftPricing.rowTreasuryCost(row, bytes, config);
+    }
     const customerAmount = row.targetAddress ? (row.amountToSend || 0) : 0;
     let recipient = 0;
     try { recipient = treasuryRecipientValue(row, config); } catch { recipient = customerAmount; }
@@ -427,7 +438,8 @@ async function treasurySpendable(rootNode, config) {
 async function treasuryReserved(db, config, { excludeId = null } = {}) {
     const rows = await dbAll(
         db,
-        `SELECT id, requiredAmountSatoshis, targetAddress, amountToSend FROM requests
+        `SELECT id, requiredAmountSatoshis, targetAddress, amountToSend,
+                giftId, message, payloadKind, feeRate FROM requests
          WHERE paymentMethod = 'lightning'
            AND opReturnTxId IS NULL
            AND refundTxId IS NULL
@@ -447,15 +459,19 @@ async function treasuryReserved(db, config, { excludeId = null } = {}) {
  * on-chain rail, which needs nothing from the treasury; approving one we cannot see the
  * money for is the failure this whole service is built around.
  */
-async function canFund(db, rootNode, config, cost, { feeRate = config.MIN_EFFECTIVE_FEE_RATE } = {}) {
+//
+// `ceiling` is the per-transaction limit this order is held to. Every ordinary order uses
+// TREASURY_MAX_SPEND_SATS; a Christmas gift, whose payout is itself up to a million sats,
+// passes GIFT_TREASURY_MAX_SPEND_SATS (routes/christmas.js).
+async function canFund(db, rootNode, config, cost, { feeRate = config.MIN_EFFECTIVE_FEE_RATE, ceiling = config.TREASURY_MAX_SPEND_SATS } = {}) {
     // The ceiling is checked against the worst this order can actually take out of the
     // treasury, not the one-input price: a fragmented treasury adds 68 vBytes per extra
     // input, and change too small to pay out is absorbed into the fee. An order that only
     // fits the ceiling at one input would be refused as exceeds_max_spend AFTER the
     // customer had paid — which is exactly what intake exists to prevent.
     const worstCase = cost + EXTRA_INPUTS_ALLOWED * 68 * Math.max(feeRate, config.MIN_EFFECTIVE_FEE_RATE) + config.DUST_LIMIT_SATS;
-    if (worstCase > config.TREASURY_MAX_SPEND_SATS) {
-        return { ok: false, reason: 'over_ceiling', detail: `costs up to ${worstCase} sats, over the ${config.TREASURY_MAX_SPEND_SATS} sat per-transaction ceiling` };
+    if (worstCase > ceiling) {
+        return { ok: false, reason: 'over_ceiling', detail: `costs up to ${worstCase} sats, over the ${ceiling} sat per-transaction ceiling` };
     }
     const balance = await treasurySpendable(rootNode, config);
     if (!balance.ok) return { ok: false, reason: 'balance_unknown', detail: balance.reason };
@@ -577,7 +593,7 @@ async function recordPayment(db, row, payment, config) {
         `UPDATE requests
          SET paymentTxId = ?, paymentReceivedSatoshis = ?, paymentConfirmationCount = 1,
              paymentConfirmedAt = ?,
-             status = CASE WHEN archivedAt IS NULL AND status = 'pending_payment' THEN 'payment_confirmed' ELSE status END,
+             status = CASE WHEN archivedAt IS NULL AND status = 'pending_payment' THEN ${gifts.PAID_STATUS_SQL} ELSE status END,
              failureReason = CASE WHEN archivedAt IS NOT NULL THEN ? ELSE failureReason END
          WHERE id = ? AND paymentTxId IS NULL AND lnPaymentHash = ?`,
         [
@@ -601,6 +617,11 @@ async function recordPayment(db, row, payment, config) {
             refundAddress: 'the customer will be asked for a Lightning address',
             createdAt: row.createdAt,
         }, config);
+    } else if (gifts.isGiftRow(row)) {
+        // A Christmas gift: the statement above moved it to 'gift_held', not to
+        // 'payment_confirmed', so checkInvoice's onPaid — which publishes — never fires
+        // for it. The money waits for the recipient.
+        await gifts.onHeld(db, row, config, { paidSats });
     } else {
         notifier.notifyPaymentReceived({
             requestId: row.id, amount: paidSats, message: row.message, payloadKind: row.payloadKind,

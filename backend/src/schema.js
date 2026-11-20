@@ -172,6 +172,14 @@ const REQUEST_COLUMN_MIGRATIONS = [
     // counting them as such flatters every figure the service reports about itself.
     // Set by hand from the admin panel; nothing infers it, because nothing can.
     'ADD COLUMN operatorOwn INTEGER DEFAULT 0',
+    // SatWire Christmas. NULL on every ordinary order; the id of a `gifts` row on a gift.
+    //
+    // This column, not a status and not a flag in config, is what makes a payment a gift:
+    // every place that records a payment reads it and moves the row to 'gift_held' instead
+    // of 'payment_confirmed', and nothing publishes from 'gift_held'. It is written by the
+    // same INSERT that creates the row (queue.js), so there is no moment at which a gift
+    // exists as an ordinary order.
+    'ADD COLUMN giftId TEXT',
 ];
 
 // The only index on `requests`.
@@ -267,6 +275,57 @@ const CREATE_WALL_VOTES_SQL = `
     );
 `;
 
+// SatWire Christmas: one row per gift card, next to the `requests` row that holds its
+// money. See gifts.js for the lifecycle and CHRISTMAS_PLAN.md for the decisions.
+//
+// The MONEY STATE IS NOT HERE. Whether a gift is paid, held, claimed or returned is the
+// `requests` row's status, like every other order, so there is one source of truth and the
+// existing guards keep applying. This table holds what the order needs beyond that: what
+// was bought, when the code works, and where a posted card goes.
+//
+//   claimHash, orderTokenHash   SHA-256 of the card's claim code and of the giver's order
+//       link. The codes themselves are derived from the gift id under GIFT_CODE_SECRET and
+//       are stored nowhere — a copy of this database cannot redeem or take back a gift.
+//   giftSats / reserveSats / cardSats   the three parts of what the giver paid in bitcoin.
+//       They add up to the request's requiredAmountSatoshis. cardSats is 0 when the card
+//       was paid by credit card.
+//   eurPerBtc   the rate cardSats was fixed at, so the quote can be explained later.
+//   ship*       personal data, for option A only. Cleared once it is no longer needed
+//       (cleanup.js); shipRedactedAt records that.
+//
+// No FOREIGN KEY, as everywhere in this schema: foreign_keys is off on this database.
+const CREATE_GIFTS_SQL = `
+    CREATE TABLE IF NOT EXISTS gifts (
+        id TEXT PRIMARY KEY,
+        requestId TEXT UNIQUE NOT NULL,
+        createdAt TEXT NOT NULL,
+        claimHash TEXT UNIQUE NOT NULL,
+        orderTokenHash TEXT UNIQUE NOT NULL,
+        cardOption TEXT NOT NULL,
+        motif TEXT NOT NULL,
+        lang TEXT NOT NULL,
+        giftSats INTEGER NOT NULL,
+        reserveSats INTEGER NOT NULL,
+        cardSats INTEGER NOT NULL,
+        cardEurCents INTEGER NOT NULL,
+        shippingEurCents INTEGER NOT NULL,
+        eurPerBtc REAL,
+        cardPayment TEXT NOT NULL,
+        cardPaidAt TEXT,
+        stripeSessionId TEXT,
+        redeemableFrom TEXT,
+        expiresAt TEXT NOT NULL,
+        heldAt TEXT,
+        shipName TEXT,
+        shipLine1 TEXT,
+        shipLine2 TEXT,
+        shipPostcode TEXT,
+        shipCity TEXT,
+        shipCountry TEXT,
+        shipRedactedAt TEXT
+    );
+`;
+
 const CREATE_SYSTEM_SETTINGS_SQL = `
     CREATE TABLE IF NOT EXISTS system_settings (
         key TEXT PRIMARY KEY,
@@ -290,6 +349,7 @@ function allStatements() {
         CREATE_SYSTEM_SETTINGS_SQL,
         CREATE_DAILY_COUNTERS_SQL,
         CREATE_WALL_VOTES_SQL,
+        CREATE_GIFTS_SQL,
     ];
 }
 
@@ -303,5 +363,6 @@ module.exports = {
     CREATE_SYSTEM_SETTINGS_SQL,
     CREATE_DAILY_COUNTERS_SQL,
     CREATE_WALL_VOTES_SQL,
+    CREATE_GIFTS_SQL,
     allStatements,
 };

@@ -53,6 +53,26 @@ function failure(reason, detail) {
     return { ok: false, reason, detail: detail || null, permanent };
 }
 
+// Headroom for the 1-vByte rounding in the estimate below — see the comment where it is used.
+const FEE_SAFETY_VBYTES = 4;
+
+/**
+ * The size this builder prices a transaction at: one P2WPKH input, the OP_RETURN output,
+ * a P2WPKH change output, the overhead, the safety margin, and the recipient output when
+ * there is one — sized from its own script.
+ *
+ * Exported because a price quoted from any OTHER formula eventually disagrees with this
+ * one. queue.js quotes four vBytes lower and gets away with it only because the service
+ * fee absorbs the difference; a quote with no such cushion must come from here.
+ */
+function estimateOpReturnTxVBytes(payloadBytes, targetScript) {
+    let estimatedVBytes = 68 + txSizing.opReturnOutputVBytes(payloadBytes) + 31 + 10 + FEE_SAFETY_VBYTES;
+    if (targetScript) {
+        estimatedVBytes += txSizing.outputVBytes(targetScript);
+    }
+    return Math.ceil(estimatedVBytes);
+}
+
 async function createOpReturnTransaction(request, rootNode, network, config) {
     console.log(`[OpReturnCreator] Starting OP_RETURN creation for request ID: ${request?.id}`);
     if (!request || !config) {
@@ -128,12 +148,11 @@ async function createOpReturnTransaction(request, rootNode, network, config) {
         // than cover for a known-wrong formula. Underestimating here puts the whole
         // transaction below the minimum relay fee at feeRate=1, where there is no
         // headroom at all, and the network silently refuses to propagate it.
-        const FEE_SAFETY_VBYTES = 4;
-        let estimatedVBytes = 68 + txSizing.opReturnOutputVBytes(opReturnBuffer.length) + 31 + 10 + FEE_SAFETY_VBYTES;
-        if (targetScript) {
-            estimatedVBytes += txSizing.outputVBytes(targetScript);
-        }
-        estimatedVBytes = Math.ceil(estimatedVBytes);
+        //
+        // The arithmetic lives in estimateOpReturnTxVBytes so that anything quoting a price
+        // for a transaction THIS builder will make (gift_pricing.js) uses this exact
+        // number and not a copy of it.
+        const estimatedVBytes = estimateOpReturnTxVBytes(opReturnBuffer.length, targetScript);
 
         // Never build below the effective floor: a transaction sitting exactly on the
         // minimum relay fee is rejected as non-standard by real providers.
@@ -324,6 +343,7 @@ async function createOpReturnTransaction(request, rootNode, network, config) {
 
 module.exports = {
     createOpReturnTransaction,
+    estimateOpReturnTxVBytes,
     PERMANENT_FAILURES,
     NO_REFUND_FAILURES,
     // Exported so routes/admin.js can clamp the configurable limits against it. A settings

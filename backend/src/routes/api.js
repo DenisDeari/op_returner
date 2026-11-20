@@ -14,6 +14,7 @@ const payload = require('../payload');
 const httpHygiene = require('../http_hygiene');
 const counters = require('../counters');
 const lightning = require('../lightning');
+const gifts = require('../gifts');
 
 /**
  * Validates the economic parameters of a request BEFORE a payment address is issued.
@@ -890,15 +891,28 @@ function createApiRouter(db, rootNode, config, requestQueue) {
 
                         if (confirmations >= 1 && row.status !== 'payment_confirmed') {
                             console.log(`[Self-Heal] Confirmed payment found for ${requestId}: ${txHash}`);
-                            await dbRun(
+                            // 'gift_held' for a Christmas gift, decided by the row — the
+                            // same string routes/webhook.js uses. See gifts.PAID_STATUS_SQL.
+                            const healed = await dbRun(
                                 db,
                                 `UPDATE requests
-                                 SET status = 'payment_confirmed', paymentTxId = ?, paymentReceivedSatoshis = ?,
+                                 SET status = ${gifts.PAID_STATUS_SQL}, paymentTxId = ?, paymentReceivedSatoshis = ?,
                                      paymentConfirmationCount = ?, paymentConfirmedAt = ?,
                                      refundAddress = COALESCE(refundAddress, ?)
-                                 WHERE id = ?`,
+                                 WHERE id = ? AND status IN ('pending_payment', 'payment_detected')`,
                                 [txHash, foundValue, confirmations, new Date().toISOString(), payerAddress, requestId]
                             );
+
+                            if (gifts.isGiftRow(row)) {
+                                // A gift is held until it is claimed. Nothing is published
+                                // from here, now or by the reconcile pass.
+                                if (healed.changes === 1) {
+                                    await gifts.onHeld(db, row, config, { paidSats: foundValue });
+                                }
+                                const held = await dbGet(db, 'SELECT * FROM requests WHERE id = ?', [requestId]);
+                                if (held) Object.assign(row, held);
+                                return res.status(200).json(publicRequestView(row, config));
+                            }
 
                             const updatedRow = {
                                 ...row,
@@ -1131,6 +1145,11 @@ function createApiRouter(db, rootNode, config, requestQueue) {
 module.exports = createApiRouter;
 // Exported for unit testing of the intake rules in isolation.
 module.exports.validateRequestParams = validateRequestParams;
+// For routes/christmas.js: the same limiter and the same payload ceilings an ordinary
+// order goes through, rather than a second copy of either.
+module.exports.withinLimit = withinLimit;
+module.exports.sweepRateLimit = sweepRateLimit;
+module.exports.readPayloadLimits = readPayloadLimits;
 // Exported so the harness can assert on exactly what a public status poll may reveal.
 module.exports.PUBLIC_REQUEST_FIELDS = PUBLIC_REQUEST_FIELDS;
 module.exports.publicRequestView = publicRequestView;

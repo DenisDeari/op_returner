@@ -153,6 +153,16 @@ it. No customer hit this. The guard now sits on both publishing passes and delib
 | The wall emits a vote COUNT, never who voted | `wall.js` `WALL_SELECT_SQL` |
 | Nothing anywhere branches on a vote count except the wall's sort | — keep it that way |
 | The recipient address and amount open, close and clear together | `frontend/js/app.js` `setRecipOpen` |
+| Automation never publishes or refunds a held gift | `reconcile.js` selects by explicit status; `gift_held` is on no list |
+| Every statement that records a payment takes the status from the row | `gifts.js` `PAID_STATUS_SQL`, used by `routes/webhook.js`, `routes/api.js`, `lightning.js` |
+| A gift row carries its `giftId` from the INSERT that creates it | `queue.js` |
+| Nothing a giver can pay exists before every parameter of the gift is validated and priced | `routes/christmas.js`, `gifts.js` `validateOrder` |
+| Fees never reduce the gift: the reserve covers the dearest way it can be claimed | `gift_pricing.js` `quote`, from each builder's own estimate |
+| An operator cannot fulfil or refund a held gift by hand | `routes/admin.js` |
+| A claim code and an order link are never stored — only their SHA-256 | `gifts.js`, `routes/christmas.js` |
+| A gift row is never on the wall | `wall.js` `WALL_WHERE_SQL` |
+| A held gift is excluded from the stranded reports only while it is a gift AND `gift_held` | `reconcile.js`, `alerts.js` |
+| The EUR price never reaches a module that builds or broadcasts | `eur_rate.js`, asserted in `christmas.js` |
 
 A fee at exactly 1 sat/vByte sits on the minimum relay fee and providers reject it as
 `non standard: low fee rate`. That is why the floor is 2, not 1. The extra always comes
@@ -186,6 +196,10 @@ backend/src/
   lightning.js          Lightning: phoenixd client, pricing, treasury capacity, payment, publishing, refunds
   failure_reasons.js    which failures are permanent, and which must never auto-refund
   routes/wallet.js      admin-only, strictly read-only wallet API
+  gifts.js              Christmas gift cards: codes, order validation, the held state, the giver's view
+  gift_pricing.js       what a gift costs — pure arithmetic, from each builder's own estimate
+  eur_rate.js           the EUR price, for the card only; never required by a money path
+  routes/christmas.js   /api/christmas: config, quote, order intake, the giver's order view
   routes/auth.js        the admin bearer check, shared by admin.js and wallet.js
                         (behind http_hygiene.js adminFromHomeOnly, which keeps the internet out)
 ```
@@ -1482,37 +1496,166 @@ purpose: `express.static` serves that directory and nothing else should end up i
 **`?v=N` must be bumped on both the CSS and the JS whenever either changes**, or a returning
 visitor keeps the old file for a week now that versioned URLs are cached.
 
-## The Christmas pages
+## SatWire Christmas — gift cards
 
-`/christmas` is planned as a gift product: a posted or home-printed A5 card whose scratch-off
-QR code lets the recipient claim bitcoin, with the giver's message published at claim time.
-**None of that is built yet.** Nothing under `backend/src/` knows about it.
+A painted A5 card with a scratch-off QR code. The giver pays with their own bitcoin, the
+service **holds** it, the recipient scans the code and is paid; the giver's message is
+published at that moment. **`CHRISTMAS_PLAN.md` holds every decision the operator made and
+the phases still to build. Read it before touching any of this.**
 
-**`CHRISTMAS_PLAN.md` is the build plan** — every decision the operator made, how a held
-gift fits the request lifecycle, the phases and the invariants to add. Read it before
-building any of this.
+**Built so far (phase 1, 2026-11-20): a gift can be ordered, paid and held.** Claiming it,
+taking it back, paying the card by credit card and the real pages are *not* built. Until
+they are, nothing in the service moves a held gift's money anywhere.
 
-What exists, since 2026-11-20:
+It is off in production: `CHRISTMAS_ENABLED` defaults to false, and `/api/christmas/*`
+answers 404 without it.
+
+### What a gift is in the database
+
+An ordinary `requests` row, plus a `gifts` row (`schema.js`) for what the order needs beyond
+the money. Two things make the request row a gift:
+
+| | |
+|---|---|
+| `giftId` | points at the `gifts` row. Written by the **same INSERT** that creates the row (`queue.js`), so a gift never exists as an ordinary order, not even for a moment |
+| `amountToSend` | the gift, in sats — with **no `targetAddress`** until it is claimed. Both builders pay a recipient only when there is an address, so until then it is a record, not a payout |
+
+**The money state is the request row's `status`, never a column on `gifts`.** One source of
+truth, and every existing guard keeps applying.
+
+### How a paid gift is kept from being published
+
+A new status, **`gift_held`**, and one string: `gifts.PAID_STATUS_SQL`.
+
+Every statement that records a payment takes the row's new status from that string —
+`'gift_held'` when `giftId` is set, `'payment_confirmed'` otherwise. There are **three** such
+statements (`routes/webhook.js`, the status poll's self-heal in `routes/api.js`,
+`lightning.js` `recordPayment`), and a gift that reached `payment_confirmed` through the one
+somebody forgot would be published by the next reconcile pass with its money unclaimed.
+`christmas.js` (tests) reads all three files and fails if one stops using the string.
+
+`reconcile.js` selects everything it publishes, retries or refunds by an **explicit status
+list**, and `gift_held` is on none of them. That — not a flag, and not `CHRISTMAS_ENABLED` —
+is what holds a gift. **If you add a pass to `reconcile.js`, select by status the same way.**
+
+Switching the product off stops *new* gifts and nothing else. Whether a payment is held keys
+on the row's own `giftId`, so a gift ordered before the switch and paid after it is still
+held. Same shape as `LIGHTNING_ENABLED` / `LIGHTNING_CONFIGURED`, and for the same reason.
+
+### The price, and why it is not `queue.js`'s
+
+`gift_pricing.js`. A gift is paid for today and paid out up to a year later, to an address
+or a wallet nobody knows yet, so the price is fixed for the **dearest way it could be
+claimed**:
+
+| The recipient picks | What it costs then |
+|---|---|
+| on-chain | one transaction: message + an output to them, priced at the largest standard output (43 vBytes, P2TR/P2WSH) |
+| Lightning | phoenixd pays them (0.4 % + 4 sat) and the message goes out in a transaction of its own |
+
+The **reserve** is the larger of the two at the fee rate the giver chose, charged on top of
+the gift. Fees never reduce the gift, and there is no service fee: what a cheaper path
+leaves over is the service's.
+
+| Gift | Reserve, 40-byte message, paid on-chain | Which path sets it |
+|---|---|---|
+| 25,000 sats at 2 sat/vB | 432 sats | Lightning payout (104) + message-only transaction (328) |
+| 50,000 sats at 2 sat/vB | 532 sats | Lightning payout (204) + message (328) |
+| 1,000,000 sats at 2 sat/vB | 4,332 sats | Lightning payout (4,004) + message (328) |
+| 50,000 sats at 10 sat/vB | 2,070 sats | the on-chain claim (207 vBytes) |
+| 50,000 sats at 2 sat/vB, 280-byte message | 1,020 sats | Lightning payout + message |
+
+Paid over Lightning the same gifts cost 2 sats more at 2 sat/vB: the treasury builder's
+estimate is one vByte larger.
+
+Three things about it are load-bearing:
+
+- **Each rail is priced from its own builder's estimate, safety margin included.** An
+  on-chain payment is later spent by `op_return_creator.js`
+  (`estimateOpReturnTxVBytes`, now exported for exactly this); a Lightning payment by the
+  treasury (`estimateTreasuryVBytes`). `queue.js` quotes four vBytes below what
+  `op_return_creator.js` spends and survives on the 3,000-sat service fee. A gift whose card
+  is paid by credit card has no such cushion — the bitcoin payment is exactly gift + reserve
+  — and a reserve one vByte short fails `insufficient_payment` at claim time, a year after
+  the money was taken. The suite builds and signs **324 real transactions** out of gift +
+  reserve alone to hold this.
+- **The claim step must refuse any address whose output is larger than 43 vBytes** (a future
+  witness version). The price does not cover it.
+- **The EUR rate is the server's** (`eur_rate.js`, mempool.space, sanity-ranged, at most ten
+  minutes old). A rate that cannot be read is a refusal, never a guess. A wrong one can cost
+  at most the card (17.50 EUR), never the gift — which is why one source is enough, and why
+  no module that builds or broadcasts may require `eur_rate.js`.
+
+### A Lightning-paid gift needs the treasury to hold the whole gift
+
+A Lightning payment leaves no UTXO. If that gift is later claimed on-chain, **the treasury
+pays it out, gift included.** So at intake `canFund` is asked for gift + fee, and
+`treasuryReserved` keeps counting that for as long as the gift is unclaimed
+(`lightning.js` `rowTreasuryCost`). A treasury that cannot cover it refuses Lightning for
+that gift and the giver pays on-chain instead.
+
+This needs a ceiling the rest of the treasury must not get: `GIFT_TREASURY_MAX_SPEND_SATS`
+(the maximum gift + the ordinary 250,000) is passed to `canFund` for a gift **only**. An
+ordinary order is still held to `TREASURY_MAX_SPEND_SATS`. The room it adds is for the
+gift, not for fees: a gift whose claim *fee* alone exceeds the ordinary ceiling (a
+1,120-byte message at 500 sat/vB is 646,000 sats) is refused over Lightning at intake and
+accepted on-chain, where the giver's own payment carries it. `treasury.js` itself still
+enforces the ordinary ceiling when it spends — the claim phase has to pass the gift one
+through, per request, not raise the global.
+
+### Codes
+
+The claim code (under the scratch field) and the giver's order link are **derived, never
+stored**: HMAC-SHA256 of the gift id under `GIFT_CODE_SECRET`, 128 bits, base64url. The
+table holds only their SHA-256, so a copy of the database can neither redeem nor take back
+a gift, and a card can still be printed again. **The secret must never be printed, logged
+or changed once a gift exists** — changing it orphans every card already posted.
+
+### What else had to learn about held gifts
+
+| Where | What |
+|---|---|
+| `reconcile.js` `reportStrandedFunds`, `alerts.js` | a held gift matches "money in, nothing out" by design, for up to a year. Excluded — but only while it is **both** a gift and `gift_held`; an underpaid or withdrawn-then-paid gift is reported like any order. The exception is the one place those two queries are filtered at all |
+| `reconcile.js` `reportHeldGifts` | counts them on every pass (`gifts held: N (M sats)`), so they are never invisible either |
+| `alerts.js` | `gift_expired` (info) once a held gift's code has run out — nothing returns it automatically, the giver takes it back; `gift_record_missing` (critical) for a held row with no `gifts` row |
+| `routes/admin.js` | **Fulfil** and **Refund** both refuse a held gift with a 409 and no override. Fulfilling one would publish the message early and send the gift to the service's own change address |
+| `wall.js` `WALL_WHERE_SQL` | `giftId IS NULL`. A gift is never on the wall, whatever its flags say |
+| `cleanup.js`, `webhook_reconcile.js` | a held gift's two BlockCypher hooks are retired: its payment has arrived, and holding them for a year would spend the allowance new orders need |
+| `cleanup.js` → `gifts.redactAbandonedShipping` | the postal address of an unpaid, closed gift order is cleared in the next retention pass. A home address does not get the 180 days a message does |
+
+### The API (`routes/christmas.js`, mounted at `/api/christmas`)
+
+| | |
+|---|---|
+| `GET /config` | limits, prices, options — for the page |
+| `POST /quote` | the price of one order; creates nothing |
+| `POST /gift` | the order. Validate → price → (Lightning) treasury check → rate limit → write rows → **only then** an address or an invoice |
+| `GET /order/:token` | the giver's view. Needs only `GIFT_CODE_SECRET`, not the switch, so a gift sold yesterday is still reachable when the product is off today |
+
+`cardPayment: 'stripe'` is refused with `503 card_payment_unavailable` before anything is
+created — a gift whose card can never be paid for must not take the giver's bitcoin.
+
+### The pages
 
 - `frontend/christmas/formats.html` — the artwork brief for the painter. One static file,
   German, no script, `noindex`. Deliberately bare: the card with its dimensions, an example,
   a few lines of data. The operator asked for exactly that; do not dress it up. Generated by
-  `tools/christmas_formats/gen3.py`.
+  `tools/christmas_formats/gen3.py`. Served at `GET /christmas/formats` (the `.html` spelling
+  301s to it), not in the sitemap, nothing links to it.
 - `frontend/christmas/entwurf.html` — the approved draft of the sales page. Static, DE/EN,
-  live card preview, no backend; served only at the `.html` URL.
-- `GET /christmas/formats` in `server.js`, the same shape as the explainer: extension-less
-  URL, the `.html` spelling 301s to it, plus an `X-Robots-Tag: noindex, nofollow` header.
-  It is not in the sitemap and nothing links to it.
+  live card preview, **no backend**: its pay button does nothing and it does not call
+  `/api/christmas`. Served only at the `.html` URL.
 
-When the gift flow is built, a held gift is **paid but must not be published** until it is
-claimed. `reconcile.js` publishes every paid order and refunds every failed one on its own,
-so both passes need a guard for held gifts before the first one is sold.
+### To switch it on (not before the claim phase is built)
+
+`CHRISTMAS_ENABLED=true` and a `GIFT_CODE_SECRET` of at least 32 characters in `.env`, then
+`docker compose up -d webapp` — a restart alone does not re-read the environment.
 
 ## Testing
 
 There is no test runner in the repo. Verification lives outside it, in
-`/home/admin/op_returner_tests/` — **1,262 assertions across sixteen files** (counted
-2026-11-11), all offline:
+`/home/admin/op_returner_tests/` — **1,425 assertions across seventeen files** (counted
+2026-11-20), all offline:
 
 - `unit_harness.js` — 91. Intake validation, builder guards, sizing, dust, Taproot,
   classification.
@@ -1570,6 +1713,26 @@ There is no test runner in the repo. Verification lives outside it, in
   a silent host before a refusal, and conflicts that are or are not yet confirmed.
   **Fifty-seven bugs reintroduced, fifty-seven caught** (2026-10-02) — rerun that if you
   touch `lightning.js`, `treasury.js` or `signedTxFate`.
+- `christmas.js` — 163. Gift cards, phase 1, against the real routers, a fake phoenixd and a
+  stubbed chain. The price: 324 claim transactions built and signed by the real
+  `op_return_creator.js` out of gift + reserve alone, to all five address types and
+  message-only, and the treasury estimate for the Lightning rail. Intake: 28 invalid orders
+  each refused by `/gift` and `/quote` with nothing created — no row, no wallet index, no
+  webhook, no invoice — plus the unbuilt credit-card path, an unreadable and an implausible
+  EUR price, and the rate limit. Payment: the BlockCypher webhook, the status poll's
+  self-heal and all three Lightning callers each put a gift on hold and broadcast nothing,
+  while an ordinary order on both rails is still published. Held: two reconcile passes
+  change not one column; `fulfillRequest`, the admin's Fulfil and Refund, `refund.js`
+  itself, cancel and the Lightning refund form all refuse; the stranded report and the
+  alerts leave it out and report an underpaid gift; the wall refuses a gift forced public
+  by hand; hooks retired, an abandoned order's address cleared, a held one's kept. Codes:
+  no code, link or secret anywhere in a dump of every table. Switches: off stops new gifts
+  and a gift paid afterwards is still held. **Fifty-two bugs reintroduced, fifty-two
+  caught** (2026-11-20, `tools/christmas_mutations.py`; the first run missed one — a gift
+  row born with the legacy `isPublic` default — because a later statement repaired it, so
+  `queue.js` is now also tested on its own) — rerun it if you touch
+  `gifts.js`, `gift_pricing.js`, `routes/christmas.js` or any of the three payment
+  statements.
 - `wallet_view.js` — 16. What the wallet view asks the explorers: change only at the indices
   paid on-chain orders can have used, the treasury at `/2/0` only, receive still past the
   highest index ever issued; and that the app reaches every server a host resolves to.
@@ -1696,6 +1859,12 @@ or early requests will hit a database with no `wallet_state` row.
 `.env` holds the wallet mnemonic, admin password, BlockCypher token, Telegram bot token,
 Cloudflare tunnel token, and phoenixd's API password and webhook secret (`PHOENIXD_*`, the
 same values as in `phoenix.conf` inside the phoenixd volume).
+
+For Christmas it also holds `STRIPE_SECRET_KEY` — a **live** key, the Bubby account's, copied
+on 2026-11-20; nothing reads it yet and it is not passed to the container — and, once the
+product is switched on, `GIFT_CODE_SECRET`. That one derives every card's claim code: it
+must be **backed up like the mnemonic and never changed**, because a card already posted
+only works under the secret it was printed with.
 
 **The phoenixd seed is a second wallet.** It lives only in `seed.dat` in the phoenixd
 volume, and it is not derived from the main mnemonic: the operator must back up its 12

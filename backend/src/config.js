@@ -262,6 +262,65 @@ const LN_INVOICE_EXPIRY_SECONDS = 30 * 60;
 // for those, not the customer.
 const LN_TREASURY_MARGIN_SATS = 2000;
 
+// SatWire Christmas — bitcoin gift cards. See CHRISTMAS_PLAN.md, gifts.js, gift_pricing.js.
+//
+// Two switches, the same shape as Lightning's and for the same reason:
+//   CHRISTMAS_CONFIGURED  the code secret is set. Gates everything that concerns a gift
+//                         ALREADY SOLD — its order page, and later its claim and pull-back.
+//   CHRISTMAS_ENABLED     configured AND switched on. Gates only what sells NEW gifts.
+// Neither one decides whether a paid gift is held: that keys on the row's own `giftId`,
+// so switching the product off can never turn a held gift into an ordinary order that
+// reconcile publishes.
+//
+// GIFT_CODE_SECRET derives each card's claim code and each giver's order link (gifts.js).
+// The codes are never stored, only their hashes, so this secret is what lets a card be
+// printed again — and what must never be printed, logged or changed once a gift exists.
+const GIFT_CODE_SECRET = process.env.GIFT_CODE_SECRET || '';
+const CHRISTMAS_CONFIGURED = GIFT_CODE_SECRET.length >= 32;
+const CHRISTMAS_ENABLED = process.env.CHRISTMAS_ENABLED === 'true' && CHRISTMAS_CONFIGURED;
+if (process.env.CHRISTMAS_ENABLED === 'true' && !CHRISTMAS_CONFIGURED) {
+    console.warn('WARNING: CHRISTMAS_ENABLED is set but GIFT_CODE_SECRET is missing or shorter than 32 characters. Christmas is off.');
+}
+
+// The operator's decisions (2026-11-20). The minimum is the draft page's and was not
+// explicitly confirmed; the maximum was.
+const GIFT_MIN_SATS = 25_000;
+const GIFT_MAX_SATS = 1_000_000;
+// Counted in characters, as the page counts them. The price comes from the on-chain BYTES.
+const GIFT_MESSAGE_MAX_CHARS = 280;
+// The giver picks how long the code works, counted from the day it becomes redeemable.
+// Nothing may be held for more than a year from purchase.
+const GIFT_EXPIRY_MONTHS = [1, 3, 6, 12];
+const GIFT_MAX_HOLD_MS = 366 * 24 * 60 * 60 * 1000;
+
+// What the CARD costs, in euro cents. A: SatWire prints and posts it. B: the giver prints
+// it at home. The gift itself is never sold: it is always the giver's own bitcoin.
+const GIFT_CARD_EUR_CENTS = { A: 1500, B: 500 };
+// Flat postage for option A. PROVISIONAL, as is the list of countries it covers.
+const GIFT_SHIPPING_EUR_CENTS = 250;
+const GIFT_SHIP_COUNTRIES = [
+    'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR',
+    'HU', 'IE', 'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE',
+    'SI', 'SK',
+];
+// Placeholder motifs until the painter's artwork exists; the ids the draft page uses.
+const GIFT_MOTIFS = ['1', '2', '3'];
+
+// What phoenixd charges to send a Lightning payment: 0.4 % + 4 sat (ACINQ's published
+// fee). A gift claimed over Lightning is paid by phoenixd, and that fee comes out of the
+// giver's reserve — never out of the gift.
+const GIFT_LN_FEE_PPM = 4000;
+const GIFT_LN_FEE_BASE_SATS = 4;
+
+// The treasury ceiling for a GIFT transaction only. A Lightning-paid gift claimed on-chain
+// is paid out of the treasury, gift included, so it cannot fit under the 250,000-sat
+// ceiling every other treasury spend keeps. Kept separate rather than raising that one:
+// an ordinary order has no business taking a million sats out of the hot wallet.
+const GIFT_TREASURY_MAX_SPEND_SATS = GIFT_MAX_SATS + TREASURY_MAX_SPEND_SATS;
+
+// How old the EUR price may be when a card priced in euros is quoted in sats.
+const EUR_RATE_MAX_AGE_MS = 10 * 60 * 1000;
+
 module.exports = {
     PORT: PORT || 3000,
     PUBLIC_BASE_URL,
@@ -322,4 +381,21 @@ module.exports = {
     LIGHTNING_ENABLED,
     LN_INVOICE_EXPIRY_SECONDS,
     LN_TREASURY_MARGIN_SATS,
+    // Christmas gift cards
+    GIFT_CODE_SECRET,
+    CHRISTMAS_CONFIGURED,
+    CHRISTMAS_ENABLED,
+    GIFT_MIN_SATS,
+    GIFT_MAX_SATS,
+    GIFT_MESSAGE_MAX_CHARS,
+    GIFT_EXPIRY_MONTHS,
+    GIFT_MAX_HOLD_MS,
+    GIFT_CARD_EUR_CENTS,
+    GIFT_SHIPPING_EUR_CENTS,
+    GIFT_SHIP_COUNTRIES,
+    GIFT_MOTIFS,
+    GIFT_LN_FEE_PPM,
+    GIFT_LN_FEE_BASE_SATS,
+    GIFT_TREASURY_MAX_SPEND_SATS,
+    EUR_RATE_MAX_AGE_MS,
 };

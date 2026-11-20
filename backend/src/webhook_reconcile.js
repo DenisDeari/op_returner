@@ -71,14 +71,20 @@ function judgeHook(hook, owners) {
         return { owner: null, stillNeeded: false, reason: 'no request claims this hook' };
     }
 
+    // A held Christmas gift has been paid: the payment its hooks were watching for has
+    // arrived, and it may stay unclaimed for a year. Its hooks are finished with.
+    const giftHeld = owner.status === 'gift_held';
+
     const stillNeeded = !owner.webhooksRetiredAt
         && !owner.archivedAt
         && !owner.opReturnTxId
-        && !owner.refundTxId;
+        && !owner.refundTxId
+        && !giftHeld;
 
     const reason = stillNeeded ? 'in use'
         : owner.webhooksRetiredAt ? 'request already retired'
         : owner.archivedAt ? 'request archived'
+        : giftHeld ? 'gift paid and held'
         : 'request already settled';
 
     return { owner, stillNeeded, reason };

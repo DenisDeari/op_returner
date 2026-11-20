@@ -29,14 +29,14 @@ const db = new sqlite3.Database(DB_FILE, (err) => {
  *   otherwise race the CREATE TABLE and fail with "no such table".
  */
 function initializeDatabase(onReady) {
-    // Six independent async chains run below (requests, wallet_state, system_settings,
-    // request_events, daily_counters, wall_votes).
+    // Seven independent async chains run below (requests, wallet_state, system_settings,
+    // request_events, daily_counters, wall_votes, gifts).
     // onReady fires only once ALL of them have finished. The server must not begin
     // accepting traffic before that: an early request would otherwise reach a database
     // with no wallet_state row and fail with "Wallet state not initialized".
     const pendingSteps = new Set([
         'requests', 'wallet_state', 'system_settings', 'request_events', 'daily_counters',
-        'wall_votes',
+        'wall_votes', 'gifts',
     ]);
     function markStepDone(step) {
         pendingSteps.delete(step);
@@ -180,6 +180,15 @@ function initializeDatabase(onReady) {
         if (err) console.error("Error creating wall_votes table:", err.message);
         else console.log("Table 'wall_votes' created or already exists.");
         markStepDone('wall_votes');
+    });
+
+    // Christmas gift cards. Never fatal, same shape again: without this table no gift can
+    // be SOLD (the intake insert fails and nothing is quoted), but whether a paid gift is
+    // held is decided by `requests.giftId`, which arrives with the column migrations above.
+    db.run(schema.CREATE_GIFTS_SQL, (err) => {
+        if (err) console.error("Error creating gifts table:", err.message);
+        else console.log("Table 'gifts' created or already exists.");
+        markStepDone('gifts');
     });
 }
 

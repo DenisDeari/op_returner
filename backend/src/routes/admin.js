@@ -276,6 +276,13 @@ function createAdminRouter(db, rootNode, config) {
             if (request.status === 'refund_processing') {
                 return res.status(409).json({ error: 'A refund is currently in progress for this request. Try again once it settles.' });
             }
+            // A held Christmas gift has no recipient yet. Publishing it now would put the
+            // giver's message on-chain before anyone claimed it and send the gift itself
+            // to the service's own change address. There is no override: it is published
+            // when its recipient claims it, and by nothing else.
+            if (request.status === 'gift_held') {
+                return res.status(409).json({ error: 'This is a held gift. It is published when its recipient claims it, and cannot be fulfilled by hand.' });
+            }
 
             // An archived row is one the customer cancelled, or one abandoned unpaid for a
             // week. Publishing it is publishing a message that was withdrawn — and it is
@@ -312,7 +319,7 @@ function createAdminRouter(db, rootNode, config) {
                 db,
                 `UPDATE requests SET status = 'processing_op_return', lastAttemptAt = ?
                  WHERE id = ? AND opReturnTxId IS NULL AND refundTxId IS NULL
-                   AND status NOT IN ('refund_processing', 'refunded')`,
+                   AND status NOT IN ('refund_processing', 'refunded', 'gift_held')`,
                 [new Date().toISOString(), requestId]
             );
             if (claim.changes === 0) {
@@ -484,6 +491,14 @@ function createAdminRouter(db, rootNode, config) {
             const request = await dbGet(db, "SELECT * FROM requests WHERE id = ?", [requestId]);
             if (!request) {
                 return res.status(404).json({ error: 'Request not found.' });
+            }
+
+            // A held Christmas gift is not a failed order, and its payer's address is not
+            // where it goes back to: the giver takes it back themselves, to an address
+            // they choose. Refused before anything is written — the Lightning branch
+            // below would otherwise store a refund address on a row that has no refund.
+            if (request.status === 'gift_held') {
+                return res.status(409).json({ error: 'This is a held gift. It is returned when its giver takes it back, and cannot be refunded by hand.' });
             }
 
             // The last attempt to pay this refund may have gone through: phoenixd could

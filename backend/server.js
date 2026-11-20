@@ -26,6 +26,7 @@ const createWebhookRouter = require('./src/routes/webhook');
 const createAdminRouter = require('./src/routes/admin');
 const createWalletRouter = require('./src/routes/wallet');
 const createInternalRouter = require('./src/routes/internal');
+const createChristmasRouter = require('./src/routes/christmas');
 
 // --- Initialization ---
 // The HTTP listener and the scheduled jobs both start from this callback, once the
@@ -300,6 +301,9 @@ const adminRouter = createAdminRouter(db, rootNode, config);
 const walletRouter = createWalletRouter(db, rootNode, config);
 const internalRouter = createInternalRouter(db, rootNode, config);
 
+// Christmas gift cards. Answers 404 on every path unless CHRISTMAS_ENABLED (selling) or
+// GIFT_CODE_SECRET (an existing order) is set — see routes/christmas.js.
+app.use('/api/christmas', createChristmasRouter(db, rootNode, config, requestQueue));
 app.use('/api', apiRouter);
 app.use('/api/webhook', webhookRouter);
 // Mounted before the general admin router so /api/admin/wallet/* resolves here.

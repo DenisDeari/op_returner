@@ -301,6 +301,39 @@ function notifyPaymentReceived({ requestId, amount, message, payloadKind, paymen
     );
 }
 
+/**
+ * A Christmas gift card was ordered (gifts.js). Text only: a gift's message is never an image.
+ */
+function notifyGiftOrder({ requestId, message, requiredAmountSatoshis, giftSats, cardOption, cardPayment, paymentMethod }, config) {
+    fire(
+        `🎁 <b>New gift order</b> · ${methodLabel(paymentMethod)}\n\n` +
+        `<i>"${preview(message, 'text')}"</i>\n\n` +
+        `Gift <b>${esc(giftSats)} sats</b> · card ${esc(cardOption === 'A' ? 'A (we post it)' : 'B (print at home)')}` +
+        `${cardPayment === 'stripe' ? ' · card paid by credit card' : ''}\n` +
+        `Awaiting <b>${esc(requiredAmountSatoshis)} sats</b>` +
+        `\nOrder <code>${esc(shortId(requestId))}</code>`,
+        config
+    );
+}
+
+/**
+ * A gift's payment arrived and the money is on hold. Deliberately not notifyPaymentReceived:
+ * that one says "Publishing now…", and for a gift nothing is published until it is claimed.
+ */
+function notifyGiftHeld({ requestId, amount, giftSats, message, paymentMethod, cardOption, cardPayment, expiresAt }, config) {
+    fire(
+        `🎁 <b>Gift paid</b> — ${esc(amount)} sats · ${methodLabel(paymentMethod)}\n\n` +
+        `<i>"${preview(message, 'text')}"</i>\n\n` +
+        `<b>${esc(giftSats)} sats</b> are held until the card is redeemed` +
+        `${expiresAt ? ` (code valid until ${esc(String(expiresAt).slice(0, 10))})` : ''}.\n` +
+        (cardOption === 'A'
+            ? (cardPayment === 'stripe' ? 'Card A — post it once the card payment is in.' : '<b>Card A — print and post it.</b>')
+            : 'Card B — the giver prints it at home.') +
+        `\nOrder <code>${esc(shortId(requestId))}</code>`,
+        config
+    );
+}
+
 function notifyDelivered({ requestId, message, payloadKind, opReturnTxId, paymentMethod }, config) {
     fire(
         `✅ <b>Published to the blockchain</b> · ${methodLabel(paymentMethod)}\n\n` +
@@ -434,6 +467,8 @@ function notifyLightningRefundStuck({ requestId, amount, address, reason }, conf
 }
 
 module.exports = {
+    notifyGiftOrder,
+    notifyGiftHeld,
     send,
     sendPhoto,
     buildMultipart,

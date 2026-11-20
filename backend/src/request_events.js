@@ -61,6 +61,10 @@ const KINDS = Object.freeze({
     LIGHTNING_REFUND_ADDRESS: 'lightning_refund_address',
     // A treasury transaction signed and recorded on the row, before its broadcast.
     TREASURY_SIGNED: 'treasury_signed',
+    // SatWire Christmas (gifts.js). An order for a gift card, and the moment its payment
+    // was recorded and the money put on hold instead of being published.
+    GIFT_ORDERED: 'gift_ordered',
+    GIFT_HELD: 'gift_held',
 });
 
 const MAX_DETAIL_CHARS = 2000;

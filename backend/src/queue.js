@@ -13,7 +13,7 @@ async function processNextInQueue(db, rootNode, config) {
         return;
     }
     isProcessing = true;
-    const { message, targetAddress, feeRate, amountToSend, payloadKind, paymentMethod, resolve, reject } = requestProcessingQueue.shift();
+    const { message, targetAddress, feeRate, amountToSend, payloadKind, paymentMethod, gift, resolve, reject } = requestProcessingQueue.shift();
 
     try {
         const nextIndex = await new Promise((resolve, reject) => {
@@ -56,7 +56,16 @@ async function processNextInQueue(db, rootNode, config) {
         let effectiveFeeRate;
         let effectiveAmountToSend;
         let requiredAmountSatoshis;
-        if (isLightning) {
+        if (gift) {
+            // A Christmas gift (gifts.js). Its price was worked out by gift_pricing.js and
+            // validated in routes/christmas.js before this was called — the worst-case
+            // claim, not this file's one-transaction formula — so it is taken as given.
+            // The gift amount is recorded in amountToSend with NO targetAddress: nobody
+            // knows the recipient yet, and both builders pay out only to an address.
+            effectiveFeeRate = feeRate || config.DEFAULT_FEE_RATE;
+            effectiveAmountToSend = gift.giftSats;
+            requiredAmountSatoshis = gift.requiredAmountSatoshis;
+        } else if (isLightning) {
             // A Lightning order is published out of the treasury, so it is priced from the
             // treasury builder's own estimate — see lightning.js quote. The customer does
             // not pay for an input of their own, and pays for the treasury's safety margin.
@@ -93,9 +102,18 @@ async function processNextInQueue(db, rootNode, config) {
         // default for a value the customer chose.
         //
         // paymentMethod likewise: NULL is on-chain, which is what every older row is.
-        const params = [newRequestId, message, address, derivationPath, nextIndex, requiredAmountSatoshis, 'pending_payment', new Date().toISOString(), targetAddress || null, effectiveFeeRate, effectiveAmountToSend, payload.normalizeKind(payloadKind), isLightning ? lightning.LIGHTNING : null];
+        //
+        // giftId is in the same INSERT, never a later UPDATE: it is what sends this row's
+        // payment to 'gift_held' instead of to the publisher, so there must be no moment at
+        // which a gift exists without it. NULL for every ordinary order. A gift is also
+        // born isPublic = 0 here, by name — the production column still defaults to 1 (see
+        // schema.js), and a gift must never be one crash away from the wall.
+        const params = [newRequestId, message, address, derivationPath, nextIndex, requiredAmountSatoshis, 'pending_payment', new Date().toISOString(), gift ? null : (targetAddress || null), effectiveFeeRate, effectiveAmountToSend, payload.normalizeKind(payloadKind), isLightning ? lightning.LIGHTNING : null, gift ? gift.id : null];
         await new Promise((res, rej) => {
-            db.run('INSERT INTO requests (id, message, address, derivationPath, "index", requiredAmountSatoshis, status, createdAt, targetAddress, feeRate, amountToSend, payloadKind, paymentMethod) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', params, (err) => err ? rej(err) : res());
+            db.run(gift
+                ? 'INSERT INTO requests (id, message, address, derivationPath, "index", requiredAmountSatoshis, status, createdAt, targetAddress, feeRate, amountToSend, payloadKind, paymentMethod, giftId, isPublic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'
+                : 'INSERT INTO requests (id, message, address, derivationPath, "index", requiredAmountSatoshis, status, createdAt, targetAddress, feeRate, amountToSend, payloadKind, paymentMethod, giftId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                params, (err) => err ? rej(err) : res());
         });
 
         console.log(`[Queue] New request processed: ID ${newRequestId}`);
@@ -116,9 +134,12 @@ async function processNextInQueue(db, rootNode, config) {
 // positional call keeps working and defaults to an on-chain text order. The signature is
 // already awkward; widening it further was the smaller evil against threading an options
 // object through every caller.
-function add(message, targetAddress, feeRate, amountToSend, db, rootNode, config, payloadKind, paymentMethod) {
+//
+// `gift` is `{ id, giftSats, requiredAmountSatoshis }` for a Christmas gift and absent for
+// everything else. Only routes/christmas.js passes it.
+function add(message, targetAddress, feeRate, amountToSend, db, rootNode, config, payloadKind, paymentMethod, gift) {
     return new Promise((resolve, reject) => {
-        requestProcessingQueue.push({ message, targetAddress, feeRate, amountToSend, payloadKind, paymentMethod, resolve, reject });
+        requestProcessingQueue.push({ message, targetAddress, feeRate, amountToSend, payloadKind, paymentMethod, gift: gift || null, resolve, reject });
         console.log(`[Queue] Added to queue. Length: ${requestProcessingQueue.length}`);
         processNextInQueue(db, rootNode, config);
     });

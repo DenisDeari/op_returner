@@ -30,6 +30,11 @@ services:
       - PHOENIXD_PASSWORD=${PHOENIXD_PASSWORD}
       - PHOENIXD_WEBHOOK_SECRET=${PHOENIXD_WEBHOOK_SECRET}
       - LIGHTNING_ENABLED=${LIGHTNING_ENABLED:-true}
+      # SatWire Christmas (gift cards). Off unless CHRISTMAS_ENABLED=true AND the secret is
+      # set. The secret derives every card's claim code: never print it, never change it
+      # once a gift exists. See CLAUDE.md, "The Christmas pages".
+      - CHRISTMAS_ENABLED=${CHRISTMAS_ENABLED:-false}
+      - GIFT_CODE_SECRET=${GIFT_CODE_SECRET:-}
     volumes:
       - ./backend:/app/backend
       - ./frontend:/app/frontend

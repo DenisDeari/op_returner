@@ -102,6 +102,7 @@ const WALL_WHERE_SQL = `
        AND archivedAt IS NULL
        AND redactedAt IS NULL
        AND message <> ''
+       AND giftId IS NULL
 `;
 
 // The listing NEVER carries image bytes.

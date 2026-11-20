@@ -26,6 +26,9 @@ async function computeAlerts(db, config = {}) {
     const stuckCutoff = new Date(Date.now() - STUCK_AFTER_MS).toISOString();
 
     // --- The one that actually matters: money in, nothing out ------------
+    // A Christmas gift that is paid and waiting to be claimed is not stranded: it is doing
+    // what it was bought to do. The last term is the same narrow exception, for the same
+    // reason, as reconcile.js reportStrandedFunds. Held gifts get their own section below.
     const stranded = await dbAll(
         db,
         `SELECT id, address, status, failureReason, refundFailureReason,
@@ -35,6 +38,7 @@ async function computeAlerts(db, config = {}) {
          WHERE paymentTxId IS NOT NULL
            AND opReturnTxId IS NULL
            AND refundTxId IS NULL
+           AND NOT (giftId IS NOT NULL AND status = 'gift_held')
          ORDER BY createdAt ASC`
     );
 
@@ -91,6 +95,57 @@ async function computeAlerts(db, config = {}) {
             address: r.address,
             since: r.createdAt,
         });
+    }
+
+    // --- Held gifts that need a look ---------------------------------------
+    //
+    // A held gift is excluded from the list above, so the two ways one can go wrong are
+    // raised here instead. Both clear by themselves when the gift is claimed or returned.
+    //
+    //   - Past its expiry and still held. Nothing returns it automatically, on purpose
+    //     (CHRISTMAS_PLAN.md): the giver takes it back. Until they do the service is
+    //     holding somebody's money with no deadline, and the operator should know.
+    //   - Held with no `gifts` row. Cannot happen through intake — the row is inserted
+    //     before any address or invoice is shown — so if it does, a human needs to see it.
+    //
+    // Its own try/catch: this is the one query here that reads a second table, and a
+    // problem with `gifts` must not take the stranded-money list above down with it.
+    let heldGifts = [];
+    try {
+        heldGifts = await dbAll(
+            db,
+            `SELECT r.id, r.amountToSend, r.paymentReceivedSatoshis, r.paymentConfirmedAt, r.createdAt,
+                    g.id AS giftRowId, g.expiresAt
+             FROM requests r LEFT JOIN gifts g ON g.id = r.giftId
+             WHERE r.giftId IS NOT NULL AND r.status = 'gift_held'
+               AND r.opReturnTxId IS NULL AND r.refundTxId IS NULL
+               AND (g.id IS NULL OR g.expiresAt < ?)
+             ORDER BY r.createdAt ASC`,
+            [new Date().toISOString()]
+        );
+    } catch (error) {
+        console.error(`[Alerts] Could not read held gifts: ${error.message}`);
+    }
+    for (const r of heldGifts) {
+        if (!r.giftRowId) {
+            alerts.push({
+                severity: 'critical',
+                kind: 'gift_record_missing',
+                requestId: r.id,
+                title: `Held gift of ${sats(r.amountToSend)} has no gift record`,
+                detail: `The payment (${sats(r.paymentReceivedSatoshis)}) is held, but the order's gift details are missing, so it can be neither claimed nor returned by its giver. Needs manual handling.`,
+                since: r.paymentConfirmedAt || r.createdAt,
+            });
+        } else {
+            alerts.push({
+                severity: 'info',
+                kind: 'gift_expired',
+                requestId: r.id,
+                title: `Gift of ${sats(r.amountToSend)} expired unclaimed`,
+                detail: `Its code stopped working on ${String(r.expiresAt).slice(0, 10)}. The money (${sats(r.paymentReceivedSatoshis)}) is still held: nothing returns it automatically, the giver takes it back from their order page.`,
+                since: r.expiresAt,
+            });
+        }
     }
 
     // --- Stuck mid-operation ---------------------------------------------
