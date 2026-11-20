@@ -726,7 +726,15 @@ async function resolvePayout(db, rootNode, config, requestId, { outcome, payment
 
     if (outcome === 'paid') {
         const payoutRef = paymentHash ? lightning.lightningPaymentRef(String(paymentHash)) : 'ln:confirmed-by-operator';
-        await dbRun(db, 'UPDATE gifts SET payoutRef = ?, payoutAt = COALESCE(payoutAt, ?), payoutFailure = NULL WHERE id = ?', [payoutRef, new Date().toISOString(), gift.id]);
+        // Only while the row is still waiting for this answer. Unguarded, a second operator
+        // settling it the other way a moment earlier would leave a gift that is on hold AND
+        // marked paid: claimable by nobody, returnable by nobody.
+        await dbRun(
+            db,
+            `UPDATE gifts SET payoutRef = ?, payoutAt = COALESCE(payoutAt, ?), payoutFailure = NULL
+             WHERE id = ? AND EXISTS (SELECT 1 FROM requests r WHERE r.id = gifts.requestId AND r.status = '${gifts.PAYOUT_UNKNOWN}')`,
+            [payoutRef, new Date().toISOString(), gift.id]
+        );
         const moved = await dbRun(
             db,
             `UPDATE requests SET status = 'payment_confirmed', amountToSend = 0, targetAddress = NULL,
@@ -740,7 +748,16 @@ async function resolvePayout(db, rootNode, config, requestId, { outcome, payment
         return { ok: true, outcome, published: !!published.success, txId: published.opReturnTxId || null };
     }
 
-    const moved = await dbRun(db, `UPDATE requests SET status = '${gifts.HELD}' WHERE id = ? AND status = '${gifts.PAYOUT_UNKNOWN}' AND opReturnTxId IS NULL AND refundTxId IS NULL`, [requestId]);
+    // Not once a payout is on record: "it was paid", arriving a moment earlier from another
+    // operator, writes the payout first, and this must then lose. With the guard on that
+    // write (above) the two answers cannot both take effect, in either order.
+    const moved = await dbRun(
+        db,
+        `UPDATE requests SET status = '${gifts.HELD}'
+         WHERE id = ? AND status = '${gifts.PAYOUT_UNKNOWN}' AND opReturnTxId IS NULL AND refundTxId IS NULL
+           AND ${RETURNABLE_GIFT_SQL}`,
+        [requestId]
+    );
     if (moved.changes !== 1) return refuse(409, 'wrong_state', 'The gift changed state. Refresh and retry.');
     await dbRun(db, 'UPDATE gifts SET claimedAt = NULL, claimMethod = NULL, claimDestination = NULL WHERE id = ? AND payoutRef IS NULL', [gift.id]);
     events.record(db, requestId, events.KINDS.GIFT_RESOLVED, 'operator: the payout was NOT paid; the gift is held again');

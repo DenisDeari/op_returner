@@ -3,7 +3,7 @@
 
 Reintroduces one bug at a time into a COPY of backend/src (under /tmp), runs
 ~/op_returner_tests/christmas.js against that copy, and checks at least one assertion
-fails. Never touches the tree it copies from. See CLAUDE.md, "Prove a guard actually
+fails. Covers both halves: ordering and holding a gift, and claiming or returning it. Never touches the tree it copies from. See CLAUDE.md, "Prove a guard actually
 fires before trusting it".
 
     python3 tools/christmas_mutations.py                 # against the live tree
@@ -20,6 +20,7 @@ NODE_MODULES = os.path.realpath(os.path.join(SRC, '..', 'node_modules'))
 MUT = '/tmp/sw_mut'
 TEST = sys.argv[1] if len(sys.argv) > 1 else f'{HOME}/op_returner_tests/christmas.js'
 PAID = "${gifts.PAID_STATUS_SQL}"
+G = 'gift_claims.js'
 M = [
  ('webhook records a gift as payment_confirmed', 'routes/webhook.js', f"SET status = {PAID}, paymentTxId", "SET status = 'payment_confirmed', paymentTxId"),
  ('self-heal records a gift as payment_confirmed', 'routes/api.js', f"SET status = {PAID}, paymentTxId", "SET status = 'payment_confirmed', paymentTxId"),
@@ -27,8 +28,8 @@ M = [
  ('PAID_STATUS_SQL always says payment_confirmed', 'gifts.js', "const PAID_STATUS_SQL = `CASE WHEN giftId IS NOT NULL THEN '${HELD}' ELSE 'payment_confirmed' END`;", "const PAID_STATUS_SQL = `'payment_confirmed'`;"),
  ('stranded report includes held gifts', 'reconcile.js', "           AND refundTxId IS NULL\n           AND NOT (giftId IS NOT NULL AND status = 'gift_held')`,", "           AND refundTxId IS NULL`,"),
  ('alerts treat a held gift as stranded', 'alerts.js', "           AND NOT (giftId IS NOT NULL AND status = 'gift_held')\n", ""),
- ('admin fulfil guard removed', 'routes/admin.js', "            if (request.status === 'gift_held') {\n                return res.status(409).json({ error: 'This is a held gift. It is published", "            if (false) {\n                return res.status(409).json({ error: 'This is a held gift. It is published"),
- ('admin refund guard removed', 'routes/admin.js', "            if (request.status === 'gift_held') {\n                return res.status(409).json({ error: 'This is a held gift. It is returned", "            if (false) {\n                return res.status(409).json({ error: 'This is a held gift. It is returned"),
+ ('admin fulfil guard removed', 'routes/admin.js', "            if (gifts.isGiftOnlyStatus(request.status)) {\n                return res.status(409).json({\n                    error: request.status === 'gift_held'\n                        ? 'This is a held gift. It is published", "            if (false) {\n                return res.status(409).json({\n                    error: request.status === 'gift_held'\n                        ? 'This is a held gift. It is published"),
+ ('admin refund guard removed', 'routes/admin.js', "            if (gifts.isGiftOnlyStatus(request.status)) {\n                return res.status(409).json({\n                    error: request.status === 'gift_held'\n                        ? 'This is a held gift. It is returned", "            if (false) {\n                return res.status(409).json({\n                    error: request.status === 'gift_held'\n                        ? 'This is a held gift. It is returned"),
  ('wall predicate forgets giftId', 'wall.js', "       AND giftId IS NULL\n", ""),
  ('on-chain reserve priced 4 vBytes short (the queue.js formula)', 'gift_pricing.js', "        : estimateOpReturnTxVBytes(messageBytes, script);", "        : estimateOpReturnTxVBytes(messageBytes, script) - 4;"),
  ('recipient priced as P2WPKH (31 vB) instead of the worst case', 'gift_pricing.js', "Buffer.concat([Buffer.from([0x51, 0x20]), Buffer.alloc(32, 1)])", "Buffer.concat([Buffer.from([0x00, 0x14]), Buffer.alloc(20, 1)])"),
@@ -42,7 +43,7 @@ M = [
  ('card by credit card accepted before it is built', 'routes/christmas.js', "const CARD_PAYMENTS_AVAILABLE = ['bitcoin'];", "const CARD_PAYMENTS_AVAILABLE = ['bitcoin', 'stripe'];"),
  ('unreadable EUR price priced as zero-cost card', 'routes/christmas.js', "            if (!rate.ok) {\n                return {\n                    ok: false, status: 503,\n                    body: { code: 'rate_unavailable'", "            if (false) {\n                return {\n                    ok: false, status: 503,\n                    body: { code: 'rate_unavailable'"),
  ('selling switch ignored', 'routes/christmas.js', "        if (!config.CHRISTMAS_ENABLED) return res.status(404).json({ error: 'Not found' });", "        if (false) return res.status(404).json({ error: 'Not found' });"),
- ('order link misses not limited', 'routes/christmas.js', "                gate.record();\n                return res.status(404).json({ error: 'Order not found' });", "                return res.status(404).json({ error: 'Order not found' });"),
+ ('order link misses not limited', 'routes/christmas.js', "            gate.record();\n            res.status(404).json({ error: 'Order not found' });", "            res.status(404).json({ error: 'Order not found' });"),
  ('queue drops the gift id', 'queue.js', "isLightning ? lightning.LIGHTNING : null, gift ? gift.id : null];", "isLightning ? lightning.LIGHTNING : null, null];"),
  ('queue does not record the gift amount', 'queue.js', "            effectiveAmountToSend = gift.giftSats;", "            effectiveAmountToSend = 0;"),
  ('queue prices a gift with its own one-transaction formula', 'queue.js', "            requiredAmountSatoshis = gift.requiredAmountSatoshis;", "            requiredAmountSatoshis = 3000 + 300;"),
@@ -73,6 +74,74 @@ M = [
  ('expired gift raises no alert', 'alerts.js', "               AND (g.id IS NULL OR g.expiresAt < ?)", "               AND (g.id IS NULL OR g.expiresAt < ? AND 1 = 0)"),
  ('reconcile no longer counts held gifts', 'reconcile.js', "         WHERE giftId IS NOT NULL AND status = 'gift_held'\n           AND opReturnTxId IS NULL AND refundTxId IS NULL`,\n        []\n    );\n    const held", "         WHERE giftId IS NOT NULL AND status = 'gift_held' AND 1 = 0\n           AND opReturnTxId IS NULL AND refundTxId IS NULL`,\n        []\n    );\n    const held"),
  ('order view reachable without the secret', 'routes/christmas.js', "        if (!config.CHRISTMAS_CONFIGURED) return res.status(404).json({ error: 'Not found' });", "        if (false) return res.status(404).json({ error: 'Not found' });"),
+ # ---------------------------------------------------------------------------------
+ # Phase 2: claim, lock, take back. (gift_claims.js unless another file is named.)
+ # ---------------------------------------------------------------------------------
+ ("claim statement ignores the giver's lock", G, "          AND g.lockedAt IS NULL\n", ""),
+ ("claim check ignores the giver's lock", G, "    if (gift.lockedAt) return 'locked';\n", ""),
+ ('claim statement ignores expiry', G, "          AND g.expiresAt > ?\n", "          AND (g.expiresAt > ? OR 1)\n"),
+ ('claim check ignores expiry', G, "    if (t >= Date.parse(gift.expiresAt)) return 'expired';\n", ""),
+ ('claim statement ignores the start date', G, "          AND (g.redeemableFrom IS NULL OR g.redeemableFrom <= ?)\n", "          AND (g.redeemableFrom IS NULL OR g.redeemableFrom <= ? OR 1)\n"),
+ ('claim check ignores the start date', G, "    if (gift.redeemableFrom && t < Date.parse(gift.redeemableFrom)) return 'not_yet';\n", ""),
+ ('claim statement ignores an unpaid card', G, "          AND g.cardPaidAt IS NOT NULL\n", ""),
+ ('claim check ignores an unpaid card', G, "    if (!gift.cardPaidAt) return 'not_ready';\n", ""),
+ ('claim statement ignores a recorded payout', G, "          AND g.payoutRef IS NULL\n          AND g.expiresAt > ?", "          AND g.expiresAt > ?"),
+ ('take-back ignores a recorded payout', G, "WHERE g.id = requests.giftId AND g.payoutRef IS NULL)`;", "WHERE g.id = requests.giftId)`;"),
+ ('the lock does not require gift_held', G, "    AND status = '${gifts.HELD}'\n    AND paymentTxId IS NOT NULL", "    AND status IS NOT NULL\n    AND paymentTxId IS NOT NULL"),
+ ('on-chain claim proceeds without the lock', G, "[target, gift.giftSats, request.id, now, now]\n    );\n    if (lock.changes !== 1) return whyNotClaimable(db, gift);", "[target, gift.giftSats, request.id, now, now]\n    );"),
+ ('Lightning claim pays without the lock', G, "[now, request.id, now, now]\n    );\n    if (lock.changes !== 1) return whyNotClaimable(db, gift);", "[now, request.id, now, now]\n    );"),
+ ('take-back proceeds without the lock', G, "    if (taken.changes !== 1) {", "    if (false) {"),
+ ('on-chain claim pays a sat less than the gift', G, "[target, gift.giftSats, request.id, now, now]", "[target, gift.giftSats - 1, request.id, now, now]"),
+ ('Lightning claim pays a sat less than the gift', G, "payLightning(config, destination, gift.giftSats, 'SatWire gift');", "payLightning(config, destination, gift.giftSats - 1, 'SatWire gift');"),
+ ('unknown payout outcome puts the gift back on hold', G, "`UPDATE requests SET status = '${gifts.PAYOUT_UNKNOWN}' WHERE id = ? AND status = '${gifts.PAYING}'", "`UPDATE requests SET status = '${gifts.HELD}' WHERE id = ? AND status = '${gifts.PAYING}'"),
+ ('"already paid" from phoenixd treated as a definite failure', G, "    if (paid.outcome === 'failed' && kind !== 'unknown') {\n        // A definite \"no\"", "    if (paid.outcome === 'failed') {\n        // A definite \"no\""),
+ ('Lightning claim leaves the on-chain amount on the row', G, "SET status = 'payment_confirmed', amountToSend = 0, targetAddress = NULL,\n                 attemptCount = 0, failureReason = NULL, lastAttemptAt = NULL\n             WHERE id = ? AND status = '${gifts.PAYING}'", "SET status = 'payment_confirmed', amountToSend = amountToSend, targetAddress = NULL,\n                 attemptCount = 0, failureReason = NULL, lastAttemptAt = NULL\n             WHERE id = ? AND status = '${gifts.PAYING}'"),
+ ('Lightning payout not recorded on the gift', G, "'UPDATE gifts SET payoutRef = ?, payoutFeeSats = ?, payoutAt = ?, payoutFailure = NULL WHERE id = ?'", "'UPDATE gifts SET payoutRef = ?, payoutFeeSats = ?, payoutAt = ?, payoutFailure = NULL WHERE id = ? AND 0'"),
+ ('failed payout leaves the gift stuck in gift_paying', G, "        await dbRun(db, `UPDATE requests SET status = '${gifts.HELD}' WHERE id = ? AND status = '${gifts.PAYING}' AND opReturnTxId IS NULL AND refundTxId IS NULL`, [request.id]);\n", ""),
+ ('invoice amount not checked', G, "    if (decoded.amountMsat !== giftSats * 1000) {", "    if (false) {"),
+ ('expired invoice accepted', G, "    if (!decoded.expiresAtMs || decoded.expiresAtMs < Date.now() + INVOICE_EXPIRY_MARGIN_MS) {", "    if (false) {"),
+ ('testnet invoice accepted', G, "    if (decoded.chain !== 'mainnet') return", "    if (false) return"),
+ ('Lightning address on a private host accepted', G, "        if (!host.ok) return { ok: false, error: `We cannot pay that Lightning address", "        if (false) return { ok: false, error: `We cannot pay that Lightning address"),
+ ('node balance not checked before paying', G, "    return balanceCache.balanceSat >= giftSats + giftPricing.lightningPayoutFee(giftSats, config);", "    return true;"),
+ ('node balance check ignores the routing fee', G, "    return balanceCache.balanceSat >= giftSats + giftPricing.lightningPayoutFee(giftSats, config);", "    return balanceCache.balanceSat >= giftSats;"),
+ ('future witness versions accepted as recipients', G, "    if (!(p2pkh || p2sh || p2wpkh || p2wsh || p2tr)) return null;\n", ""),
+ ('on-chain return pays more than the gift', G, "        const giftSats = gift.giftSats;\n", "        const giftSats = gift.giftSats + 1000;\n"),
+ ('Lightning return pays what was paid, not the gift', G, "payLightning(config, lnDestination, gift.giftSats, 'SatWire gift returned');", "payLightning(config, lnDestination, request.requiredAmountSatoshis, 'SatWire gift returned');"),
+ ('Lightning return accepts an invoice for what was paid', G, "checkLightningDestination(config, lnDestination, gift.giftSats);", "checkLightningDestination(config, lnDestination, request.requiredAmountSatoshis);"),
+ ("return built at the floor rate, not the giver's", G, "        const feeRate = Math.max(request.feeRate || config.DEFAULT_FEE_RATE, config.MIN_EFFECTIVE_FEE_RATE);", "        const feeRate = config.MIN_EFFECTIVE_FEE_RATE;"),
+ ('a timed-out return broadcast puts the gift back on hold', G, "        if (broadcast.permanent && !broadcast.inputsSpent && !chainProviders.mayHaveBeenAccepted(broadcast)) {", "        if (true) {"),
+ ('"inputs spent" on a return puts the gift back on hold', G, "        if (broadcast.permanent && !broadcast.inputsSpent && !chainProviders.mayHaveBeenAccepted(broadcast)) {", "        if (broadcast.permanent && !chainProviders.mayHaveBeenAccepted(broadcast)) {"),
+ ('an exception after the return broadcast puts the gift back on hold', G, "        if (broadcastTried) {", "        if (false) {"),
+ ('a vanished payment puts the gift back on hold', G, "await returnUnknown(db, config, request, gift, 'no_confirmed_funds:", "await returnFailed(db, request, gift, 'no_confirmed_funds:"),
+ ('unknown Lightning return puts the gift back on hold', G, "await returnUnknown(db, config, request, gift, `return_outcome_unknown:", "await returnFailed(db, request, gift, `return_outcome_unknown:"),
+ ('abandoned payout lock released back to held', G, "`UPDATE requests SET status = '${gifts.PAYOUT_UNKNOWN}'\n         WHERE status = '${gifts.PAYING}' AND giftId IS NOT NULL", "`UPDATE requests SET status = '${gifts.HELD}'\n         WHERE status = '${gifts.PAYING}' AND giftId IS NOT NULL"),
+ ('abandoned return lock released back to held', G, "`UPDATE requests SET status = '${gifts.RETURN_UNKNOWN}'\n         WHERE status = '${gifts.RETURNING}' AND giftId IS NOT NULL", "`UPDATE requests SET status = '${gifts.HELD}'\n         WHERE status = '${gifts.RETURNING}' AND giftId IS NOT NULL"),
+ ('abandoned gift locks never swept', 'reconcile.js', "    const giftLocks = await giftClaims.releaseAbandonedLocks(db, cutoff);", "    const giftLocks = 0;"),
+ ('"not returned" skips the chain check', G, "    if (!overLightning && force !== true) {", "    if (false) {"),
+ ('release allowed after a Lightning payout', G, "    if (gift.payoutRef) return refuse(409, 'already_paid'", "    if (false) return refuse(409, 'already_paid'"),
+ ('release allowed when the payment may be spent', G, "    if (isNoRefundReason(request.failureReason) || /^inputs_already_spent/.test(request.failureReason || '')) {", "    if (false) {"),
+ ('lock does not require a held gift', G, "WHERE id = ? AND lockedAt IS NULL\n           AND EXISTS (SELECT 1 FROM requests r WHERE r.id = gifts.requestId AND r.status = '${gifts.HELD}')`,", "WHERE id = ? AND lockedAt IS NULL`,"),
+ ('recipient still shown the message of a returned gift', G, "        message: gone ? null : request.message,", "        message: request.message,"),
+ ('claim code works before the payment is confirmed', G, "    if (request.status === 'pending_payment' || request.status === 'payment_detected') return null;\n", ""),
+ ('claim view exposes the request id', G, "        state,\n        giftSats: gift.giftSats,\n        message: gone", "        state,\n        requestId: request.id,\n        giftSats: gift.giftSats,\n        message: gone"),
+ ('settling a payout as paid keeps the on-chain amount', G, "`UPDATE requests SET status = 'payment_confirmed', amountToSend = 0, targetAddress = NULL,\n                 attemptCount = 0, failureReason = NULL, lastAttemptAt = NULL\n             WHERE id = ? AND status = '${gifts.PAYOUT_UNKNOWN}'", "`UPDATE requests SET status = 'payment_confirmed', amountToSend = amountToSend, targetAddress = NULL,\n                 attemptCount = 0, failureReason = NULL, lastAttemptAt = NULL\n             WHERE id = ? AND status = '${gifts.PAYOUT_UNKNOWN}'"),
+ ('settling as paid marks a gift that is not waiting for it', G, " AND EXISTS (SELECT 1 FROM requests r WHERE r.id = gifts.requestId AND r.status = '${gifts.PAYOUT_UNKNOWN}')`,\n            [payoutRef,", "`,\n            [payoutRef,"),
+ ('settling as not paid ignores a recorded payout', G, "AND opReturnTxId IS NULL AND refundTxId IS NULL\n           AND ${RETURNABLE_GIFT_SQL}`,\n        [requestId]", "AND opReturnTxId IS NULL AND refundTxId IS NULL`,\n        [requestId]"),
+ ('publisher attempts a refund for a claimed gift', 'request_service.js', "        if (terminal && autoRefund && refundable && !gifts.isGiftRow(request)) {", "        if (terminal && autoRefund && refundable) {"),
+ ('refund.js refunds a gift that was held', 'refund.js', "    if (gifts.isGiftRow(request) && !GIFT_REFUNDABLE_STATUSES.includes(request.status)) {", "    if (false) {"),
+ ('stranded-refund pass selects gifts', 'reconcile.js', "           AND paymentTxId IS NOT NULL\n           AND giftId IS NULL`,", "           AND paymentTxId IS NOT NULL`,"),
+ ('claimed gift held to the ordinary treasury ceiling', 'lightning.js', "    const spendConfig = gifts.isGiftRow(request) && recipientValue > 0\n        ? { ...config, TREASURY_MAX_SPEND_SATS: config.TREASURY_MAX_SPEND_SATS + recipientValue }\n        : config;", "    const spendConfig = config;"),
+ ('Lightning refund form offered for a gift that was held', 'lightning.js', "    if (gifts.isGiftRow(row) && row.status !== 'pending_payment') return null;\n", ""),
+ ('admin refund allowed for a claimed gift', 'routes/admin.js', "            if (gifts.isGiftRow(request) && !GIFT_REFUNDABLE_STATUSES.includes(request.status)) {", "            if (false) {"),
+ ('isGiftOnlyStatus knows only gift_held', 'gifts.js', "    return typeof status === 'string' && status.startsWith('gift_');", "    return status === 'gift_held';"),
+ ('claiming needs the selling switch', 'routes/christmas.js', "router.post('/claim/:code', configured,", "router.post('/claim/:code', selling,"),
+ ('taking back needs the selling switch', 'routes/christmas.js', "router.post('/order/:token/take-back', configured,", "router.post('/order/:token/take-back', selling,"),
+ ('claim-code misses not limited', 'routes/christmas.js', "            gate.record();\n            res.status(404).json({ error: 'Gift not found' });", "            res.status(404).json({ error: 'Gift not found' });"),
+ ('claim attempts not limited', 'routes/christmas.js', "            gate.record();\n\n            const body = req.body || {};\n            if (body.method === 'onchain') {", "\n            const body = req.body || {};\n            if (body.method === 'onchain') {"),
+ ('an unknown outcome answered as a plain 200', 'routes/christmas.js', "return res.status(body.state === 'checking' ? 202 : okStatus).json(body);", "return res.status(okStatus).json(body);"),
+ ('giver offered take-back for a claimed gift', 'gifts.js', "        canTakeBack: request.status === HELD && !request.archivedAt,", "        canTakeBack: true,"),
+ ('unknown payout is not a critical alert', 'alerts.js', "    gift_payout_unknown: {\n        critical: true,", "    gift_payout_unknown: {\n        critical: false,"),
+ ('unknown return is not a critical alert', 'alerts.js', "    gift_return_unknown: {\n        critical: true,", "    gift_return_unknown: {\n        critical: false,"),
 ]
 ONLY = os.environ.get('ONLY')  # run just the mutations whose name contains this
 caught = missed = 0
