@@ -161,10 +161,88 @@ E-mail, server-side PDF, user accounts, automatic return at expiry (the giver pu
 | Phase | State |
 |---|---|
 | 1. Hold | **Built and deployed 2026-11-20** (commit `0530afe`), switched off. Order, price, payment, hold, every guard. `christmas.js`, 163 assertions. Further phases are built on branch `christmas` in the worktree `~/sw_christmas_wt` on the Pi, never in the live checkout |
-| 2. Claim and pull-back | not started |
+| 2. Claim and pull-back | **Code written 2026-11-20, NOT tested, NOT deployed.** On branch `christmas` only — see *Phase 2: where it stopped* |
 | 3. Stripe | not started. `cardPayment: 'stripe'` is refused at intake until it is |
 | 4. Pages | not started. `entwurf.html` is still a static draft that calls no API |
 | 5. Rehearsal | not started |
+
+Roughly 40 % of the whole build is done (the operator asked, 2026-11-20): phase 1 complete,
+phase 2 about two thirds, phases 3 to 5 not begun.
+
+### Phase 2: where it stopped
+
+Stopped on the operator's word on 2026-11-20, at a clean point: the phase 2 code is
+committed on branch `christmas` in the worktree `~/sw_christmas_wt`, and all seventeen
+suites pass against it — but **those suites test phase 1 only. Not one assertion covers a
+claim, a lock or a pull-back yet.** The live tree does not contain any of it.
+
+**What is written** (read `backend/src/gift_claims.js` first; its header is the design):
+
+| | |
+|---|---|
+| `gift_claims.js` | new. Claim on-chain, claim over Lightning, lock, unlock, take back (on-chain builder and Lightning), the reconcile hook, the operator's three resolutions, the recipient's view |
+| statuses | `gift_paying`, `gift_payout_unknown`, `gift_returning`, `gift_return_unknown` (constants in `gifts.js`). A finished return is `refunded` with `refundTxId` |
+| `schema.js` | `GIFT_COLUMN_MIGRATIONS`: lockedAt, claimedAt, claimMethod, claimDestination, payoutRef, payoutFeeSats, payoutAt, payoutFailure, returnedAt, returnDestination. Applied in `database.js` |
+| `lightning.js` | `decodeInvoice`, `payInvoice`; the treasury ceiling raised by exactly the gift's own payout for that one transaction; `refundState` is null for a gift that has been held |
+| `refund.js`, `request_service.js`, `reconcile.js` | a gift is never refunded to its payer once it has been held — refused in all three |
+| `routes/christmas.js` | `POST /order/:token/lock`, `/unlock`, `/take-back`; `GET` and `POST /claim/:code`; limiters |
+| `routes/admin.js` | `POST /api/admin/gifts/:requestId/resolve-payout`, `/resolve-return`, `/release`; fulfil and refund refuse every `gift_*` status |
+| `alerts.js` | the two unknown states are critical; a claimed gift's alert says whether the gift itself is already paid |
+
+**How it works, in four lines.** An on-chain claim gives the row its `targetAddress` and
+moves it to `payment_confirmed`; the ordinary publisher does the rest. A Lightning claim
+goes `gift_paying` → phoenixd pays → `amountToSend = 0` → `payment_confirmed`, so the message
+is published with no recipient output. A pull-back goes `gift_returning` → `refunded`.
+Every one of them starts with one conditional `UPDATE` that only a `gift_held` row whose
+`gifts.payoutRef IS NULL` can pass.
+
+**The rule that shaped it:** an outcome that is not known — a Lightning payment phoenixd
+could not report, an on-chain return whose broadcast may have landed, a lock whose worker
+died — is **never reverted to `gift_held`**. A held gift can be claimed over Lightning, so
+reverting is how a gift gets paid twice. It goes to a human, who settles it with the admin
+endpoints.
+
+**What is left to do for phase 2, in order:**
+
+1. **Write the tests.** The suite with its fakes already extended (invoice decoding and
+   paying on the fake phoenixd, broadcast modes, spent outputs) is parked at
+   `~/op_returner_tests/pending/christmas_phase2.js`; it still contains only the 163
+   phase 1 assertions. Run it with
+   `SATWIRE_ROOT=~/sw_christmas_wt SATWIRE_SRC=~/sw_christmas_wt/backend/src`. Do **not**
+   copy it over `~/op_returner_tests/christmas.js` before phase 2 is merged: it requires
+   `gift_claims.js`, which the live tree does not have. Sections to add:
+   - **G. Claim on-chain** — the view (`ready`, no giver data); unpaid, unknown, malformed
+     and order-link-as-claim-code all the same 404; the miss limiter; not-yet, expired and
+     locked refused with the row untouched; a future-witness-version address refused;
+     paid on-chain → the transaction pays the whole gift plus the message; paid over
+     Lightning → the treasury does, for a gift above the ordinary ceiling; two claims at
+     once, one wins; a publish that fails for good is **not refunded**, is alerted, and can
+     be released and claimed again.
+   - **H. Claim over Lightning** — every bad destination (wrong amount, no amount, expired,
+     wrong chain, private host); balance too low is 503 and the gift stays held; address
+     and invoice both paid once for exactly the gift; then a message-only transaction;
+     `failed` puts it back on hold; `unknown`, `already paid` and a dropped connection go
+     to `gift_payout_unknown` and block everything; a stuck `gift_paying` is moved by
+     reconcile; both resolutions.
+   - **I. Lock and take back** — a lock stops both claim methods; take-back on-chain pays
+     exactly the gift to the giver, change to `/1/<index>`, no `OP_RETURN`, at the giver's
+     fee rate on the real size; works when expired, locked or not yet redeemable; the
+     wrong kind of destination for the rail is refused; a timed-out broadcast is
+     `gift_return_unknown`, a unanimous rejection is held again; a claim racing a
+     take-back, one wins; both resolutions, including the forced one.
+   - **J. Never twice** — after a Lightning payout nothing can pay or refund the gift again:
+     claim, take-back, `refund.js`, the admin's refund and release, the reconcile refund
+     pass, the Lightning refund form.
+2. **Mutation run.** Add phase 2 entries to `tools/christmas_mutations.py` (each lock's
+   `payoutRef IS NULL`, the unknown-outcome branches reverting to held, the missing
+   auto-refund guards, the standard-address check, the invoice amount check, the ceiling).
+3. Rehearse the `gifts` column migrations against a copy of the production database.
+4. Then `CLAUDE.md` (the section says phase 2 is not built — rewrite it), merge, deploy
+   like phase 1: suites against the live tree, one restart.
+
+**Open inside phase 2:** nothing of the operator's. Two things were chosen without asking
+and can be changed cheaply: a recipient gets ten wrong codes per ten minutes per address
+before a 429, and a claim or take-back is limited to twenty an hour per address.
 
 ### Decided for phase 2 (operator, 2026-11-20)
 
@@ -236,6 +314,8 @@ Found while building phase 1; none of it is done.
 | `frontend/christmas/formats.html` | The painter's brief. Deliberately bare — the operator cut three richer versions |
 | `tools/christmas_formats/` | Generator for the brief (`gen3.py`, `art.py`); writes `formats.html` into the current directory |
 | `backend/src/gifts.js`, `gift_pricing.js`, `eur_rate.js`, `routes/christmas.js` | Phase 1 |
-| `~/op_returner_tests/christmas.js` | Its suite. Outside the repo, like every other one |
+| `~/op_returner_tests/christmas.js` | Its suite (phase 1, 163 assertions). Outside the repo, like every other one |
+| `~/op_returner_tests/pending/christmas_phase2.js` | The same suite with the fakes phase 2 needs; the phase 2 assertions are still to be written |
+| `~/sw_christmas_wt` (branch `christmas`) | The worktree later phases are built in. `~/sw_christmas_run_suites.sh` runs every suite against it |
 | `tools/christmas_mutations.py` | Reintroduces 52 bugs into a copy of `backend/src`, one at a time, and checks the suite catches each |
 | Bubby's Stripe code | `~/code/snp/routers/subscriptions.py` on the operator's Mac — subscription mode, a pattern to follow, not code to reuse |

@@ -1503,9 +1503,22 @@ service **holds** it, the recipient scans the code and is paid; the giver's mess
 published at that moment. **`CHRISTMAS_PLAN.md` holds every decision the operator made and
 the phases still to build. Read it before touching any of this.**
 
-**Built so far (phase 1, 2026-11-20): a gift can be ordered, paid and held.** Claiming it,
-taking it back, paying the card by credit card and the real pages are *not* built. Until
-they are, nothing in the service moves a held gift's money anywhere.
+**Built and live (phase 1, 2026-11-20): a gift can be ordered, paid and held.** Claiming it,
+taking it back, paying the card by credit card and the real pages are *not* in this tree.
+Until they are, nothing in the service moves a held gift's money anywhere.
+
+**Phase 2 (claim and pull-back) is written but untested, on branch `christmas` only**, in
+the git worktree `~/sw_christmas_wt`. `CHRISTMAS_PLAN.md`, "Phase 2: where it stopped", says
+exactly what exists, what is left and in what order. Three things to know before touching
+it:
+
+- **Never build in the live checkout.** `backend/` is bind-mounted, so a file changed here
+  is loaded by the next restart, tested or not. Later phases are built in the worktree and
+  reach this tree by a fast-forward, immediately before the suites and the restart.
+- **The phase 2 code has no tests of its own yet.** The seventeen suites pass against it
+  because they do not exercise it. It must not be merged on that evidence.
+- **Its one hard rule:** a payout or a return whose outcome is unknown is never put back to
+  `gift_held`. A held gift can be claimed over Lightning, so that is how one gets paid twice.
 
 It is off in production: `CHRISTMAS_ENABLED` defaults to false, and `/api/christmas/*`
 answers 404 without it.
