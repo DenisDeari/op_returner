@@ -361,6 +361,29 @@ function notifyGiftReturned({ requestId, giftSats, reference, destination }, con
     );
 }
 
+/** The card of a gift order was paid for by credit card. */
+function notifyGiftCardPaid({ requestId, euros, cardOption, held }, config) {
+    fire(
+        `💳 <b>Gift card paid</b> — ${esc(euros)} EUR by credit card\n\n` +
+        (held
+            ? (cardOption === 'A' ? '<b>The gift is in too: print and post the card.</b>\n' : 'The gift is in too: the order is complete.\n')
+            : 'The bitcoin for the gift has not arrived yet.\n') +
+        `Order <code>${esc(shortId(requestId))}</code>`,
+        config
+    );
+}
+
+/** A card that was already paid for has been paid for again. Only a human can refund it. */
+function notifyGiftCardPaidTwice({ requestId, euros, sessionId, paymentIntent }, config) {
+    fire(
+        `⚠️ <b>Gift card paid TWICE</b> — ${esc(euros)} EUR\n\n` +
+        `A second credit-card payment arrived for a card that was already paid. Refund it in Stripe:\n` +
+        `<code>${esc(truncate(paymentIntent || sessionId, 80))}</code>\n\n` +
+        `Order <code>${esc(shortId(requestId))}</code>`,
+        config
+    );
+}
+
 /** A gift payout or return whose outcome only a human can settle. */
 function notifyGiftNeedsOperator({ requestId, giftSats, what, reason }, config) {
     fire(
@@ -509,6 +532,8 @@ module.exports = {
     notifyGiftClaimed,
     notifyGiftReturned,
     notifyGiftNeedsOperator,
+    notifyGiftCardPaid,
+    notifyGiftCardPaidTwice,
     send,
     sendPhoto,
     buildMultipart,

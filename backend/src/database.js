@@ -29,14 +29,14 @@ const db = new sqlite3.Database(DB_FILE, (err) => {
  *   otherwise race the CREATE TABLE and fail with "no such table".
  */
 function initializeDatabase(onReady) {
-    // Seven independent async chains run below (requests, wallet_state, system_settings,
-    // request_events, daily_counters, wall_votes, gifts).
+    // Eight independent async chains run below (requests, wallet_state, system_settings,
+    // request_events, daily_counters, wall_votes, gifts, stripe_events).
     // onReady fires only once ALL of them have finished. The server must not begin
     // accepting traffic before that: an early request would otherwise reach a database
     // with no wallet_state row and fail with "Wallet state not initialized".
     const pendingSteps = new Set([
         'requests', 'wallet_state', 'system_settings', 'request_events', 'daily_counters',
-        'wall_votes', 'gifts',
+        'wall_votes', 'gifts', 'stripe_events',
     ]);
     function markStepDone(step) {
         pendingSteps.delete(step);
@@ -204,6 +204,15 @@ function initializeDatabase(onReady) {
                 if (--remaining === 0) markStepDone('gifts');
             });
         }
+    });
+
+    // Stripe webhook events for gift cards. Never fatal: without it a card payment's
+    // webhook fails and Stripe delivers it again, and the giver's own page records the
+    // payment by asking Stripe directly (stripe_card.js syncCard).
+    db.run(schema.CREATE_STRIPE_EVENTS_SQL, (err) => {
+        if (err) console.error("Error creating stripe_events table:", err.message);
+        else console.log("Table 'stripe_events' created or already exists.");
+        markStepDone('stripe_events');
     });
 }
 

@@ -321,6 +321,18 @@ const GIFT_TREASURY_MAX_SPEND_SATS = GIFT_MAX_SATS + TREASURY_MAX_SPEND_SATS;
 // How old the EUR price may be when a card priced in euros is quoted in sats.
 const EUR_RATE_MAX_AGE_MS = 10 * 60 * 1000;
 
+// The card by credit card (stripe_card.js). Stripe sells the CARD, for euros — never
+// bitcoin. The key belongs to an account shared with another product; this service has
+// its own webhook endpoint (POST /api/webhook/stripe) and its own signing secret. Both
+// must be present, or paying by credit card is not offered at all. Neither is ever logged.
+const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
+const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
+const CARD_CHECKOUT_CONFIGURED = /^sk_(live|test)_.{10,}/.test(STRIPE_SECRET_KEY) && STRIPE_WEBHOOK_SECRET.length >= 16;
+// Not an environment variable: the secret key is sent to this host and to no other.
+const STRIPE_API_BASE = 'https://api.stripe.com';
+// How long a Checkout page stays payable. Stripe allows 30 minutes to 24 hours.
+const GIFT_CARD_CHECKOUT_MINUTES = 120;
+
 module.exports = {
     PORT: PORT || 3000,
     PUBLIC_BASE_URL,
@@ -398,4 +410,9 @@ module.exports = {
     GIFT_LN_FEE_BASE_SATS,
     GIFT_TREASURY_MAX_SPEND_SATS,
     EUR_RATE_MAX_AGE_MS,
+    STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET,
+    CARD_CHECKOUT_CONFIGURED,
+    STRIPE_API_BASE,
+    GIFT_CARD_CHECKOUT_MINUTES,
 };

@@ -35,6 +35,11 @@ services:
       # once a gift exists. See CLAUDE.md, "The Christmas pages".
       - CHRISTMAS_ENABLED=${CHRISTMAS_ENABLED:-false}
       - GIFT_CODE_SECRET=${GIFT_CODE_SECRET:-}
+      # The card by credit card. Both must be set, or the option is not offered.
+      # STRIPE_WEBHOOK_SECRET is the signing secret of THIS service's endpoint
+      # (https://satwire.io/api/webhook/stripe), not the other product's.
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
     volumes:
       - ./backend:/app/backend
       - ./frontend:/app/frontend

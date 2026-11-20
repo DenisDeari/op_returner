@@ -7,6 +7,7 @@ const notifier = require('../notifier');
 const events = require('../request_events');
 const lightning = require('../lightning');
 const gifts = require('../gifts');
+const stripeCard = require('../stripe_card');
 
 /**
  * Resolves the payer's address for a payment transaction, so a failed request can be
@@ -298,6 +299,28 @@ function createWebhookRouter(db, rootNode, config) {
         } catch (error) {
             console.error('[Webhook] Lightning notification failed:', error.message);
             return res.status(200).end();
+        }
+    });
+
+    /**
+     * POST /api/webhook/stripe
+     *
+     * Stripe telling us a Checkout session was paid — for a gift card (stripe_card.js).
+     * Unauthenticated, so the body is untrusted: its signature is checked against this
+     * endpoint's own signing secret, and after that it is still only a doorbell — whether
+     * the card is paid is read from Stripe, never from here.
+     *
+     * Gated on the secrets being present, NOT on CHRISTMAS_ENABLED: a card paid for after
+     * the product was switched off must still be recorded.
+     */
+    router.post('/stripe', async (req, res) => {
+        try {
+            if (!stripeCard.isConfigured(config)) return res.status(404).end();
+            const result = await stripeCard.handleWebhook(db, config, req.rawBody, req.headers['stripe-signature']);
+            return res.status(result.status).end();
+        } catch (error) {
+            console.error('[Webhook] Stripe notification failed:', error.message);
+            return res.status(500).end();
         }
     });
 

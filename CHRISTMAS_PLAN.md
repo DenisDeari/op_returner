@@ -161,13 +161,13 @@ E-mail, server-side PDF, user accounts, automatic return at expiry (the giver pu
 | Phase | State |
 |---|---|
 | 1. Hold | **Built and deployed 2026-11-20** (commit `0530afe`), switched off. Order, price, payment, hold, every guard |
-| 2. Claim and pull-back | **Built and deployed 2026-11-20**, switched off. Claim on-chain and over Lightning, lock, unlock, take back on both rails, the operator's three resolutions. `christmas.js` now covers both phases: 341 assertions, 117 reintroduced bugs all caught |
-| 3. Stripe | not started. `cardPayment: 'stripe'` is refused at intake until it is |
+| 2. Claim and pull-back | **Built and deployed 2026-11-20**, switched off. Claim on-chain and over Lightning, lock, unlock, take back on both rails, the operator's three resolutions |
+| 3. Stripe | **Built and deployed 2026-11-20**, and not offered: it needs this service's own webhook secret (see *What the operator has to do*). Checkout for the card, the webhook as a doorbell, the page's own check when a webhook is lost. `christmas.js`: 412 assertions, 158 reintroduced bugs all caught |
 | 4. Pages | not started. `entwurf.html` is still a static draft that calls no API |
 | 5. Rehearsal | not started |
 
-Roughly 55 % of the whole build is done: the two phases that move money are complete and
-tested; what is left is the credit-card payment, the pages, and the rehearsal on mainnet.
+Roughly 70 % of the whole build is done: everything that moves or records money is
+complete and tested; what is left is the pages and the rehearsal on mainnet.
 Further phases are built on branch `christmas` in the worktree `~/sw_christmas_wt` on the
 Pi, never in the live checkout.
 
@@ -215,6 +215,42 @@ paid — claimable by nobody, though never paid twice.
 **Chosen without asking, cheap to change:** a recipient gets ten wrong codes per ten
 minutes per address before a 429, and claim or take-back attempts are limited to twenty an
 hour per address.
+
+### Phase 3: what was built
+
+`backend/src/stripe_card.js`; `CLAUDE.md`, "The card by credit card", says how it works and
+what it must never do. In short: an order with the card by credit card is two payments in
+either order — bitcoin for gift + reserve, a Stripe Checkout for the card — and the gift
+can be claimed once both are in. The webhook is a doorbell: its signature is checked, and
+then Stripe itself is asked whether exactly this card's price was paid. If the webhook is
+lost, the giver's page and the recipient's page ask Stripe themselves.
+
+**Decided while building, without asking — each cheap to change:**
+
+- **Card only** at Checkout (no SEPA, no wallets that settle later), so "paid" is known at once.
+- **A Checkout page is payable for two hours**; after that the order page makes a new one.
+- **Either order of payment is allowed.** A giver can pay the card and never send the
+  bitcoin; the order is then archived unpaid after a week like any other, and the card
+  payment stays in Stripe until refunded by hand. If that should not be possible, phase 4
+  can make the order page ask for the bitcoin first.
+- **A card paid twice is reported, not refunded.** The code has no refund call at all.
+- **The operator is told after one day** about a held gift whose card is still unpaid.
+
+**Sharing the Stripe account with Bubby** was checked against Bubby's webhook handler: it
+acts only on sessions carrying `user_id` or `strategy_id`, and ours carry neither, so a
+gift-card payment does nothing there; and ours ignores every event that is not marked
+`satwire_gift_card`. What cannot be checked from here: the Checkout page and the card
+statement show the *account's* name (with SATWIRE appended). Look at it in the rehearsal.
+
+### What the operator has to do before the card can be paid by credit card
+
+1. In the Stripe dashboard, Developers → Webhooks, add an endpoint
+   `https://satwire.io/api/webhook/stripe` for the event `checkout.session.completed`.
+2. Put that endpoint's signing secret (`whsec_…`) into `.env` on the Pi as
+   `STRIPE_WEBHOOK_SECRET`.
+3. `docker compose up -d webapp` (when switching the product on; a restart is not enough).
+
+Until then `/api/christmas/config` lists only `bitcoin`, and everything else works.
 
 ### Open before the product is switched on
 
@@ -273,7 +309,8 @@ Not the operator's decisions — work that belongs to the later phases:
 | `tools/christmas_formats/` | Generator for the brief (`gen3.py`, `art.py`); writes `formats.html` into the current directory |
 | `backend/src/gifts.js`, `gift_pricing.js`, `eur_rate.js`, `routes/christmas.js` | Phase 1 |
 | `backend/src/gift_claims.js` | Phase 2 |
-| `~/op_returner_tests/christmas.js` | The suite for both phases (341 assertions). Outside the repo, like every other one |
+| `backend/src/stripe_card.js` | Phase 3 |
+| `~/op_returner_tests/christmas.js` | The suite for phases 1 to 3 (412 assertions). Outside the repo, like every other one |
 | `~/sw_christmas_wt` (branch `christmas`) | The worktree later phases are built in. `~/sw_christmas_run_suites.sh` runs every suite against it |
-| `tools/christmas_mutations.py` | Reintroduces 117 bugs into a copy of `backend/src`, one at a time, and checks the suite catches each. About half an hour on the Pi |
+| `tools/christmas_mutations.py` | Reintroduces 158 bugs into a copy of `backend/src`, one at a time, and checks the suite catches each. About forty minutes on the Pi |
 | Bubby's Stripe code | `~/code/snp/routers/subscriptions.py` on the operator's Mac — subscription mode, a pattern to follow, not code to reuse |

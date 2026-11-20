@@ -13,6 +13,9 @@ const confirmWatch = require('./confirm_watch');
 // What the stranded-money alert says about a Christmas gift that is NOT simply held —
 // a payout or a return in flight or in doubt, or a claim that failed to publish.
 // Keyed on the request row's status. See gift_claims.js.
+// How long a held gift may wait for its card's credit-card payment before the operator is told.
+const CARD_UNPAID_AFTER_MS = 24 * 60 * 60 * 1000;
+
 const GIFT_STATUS_DETAIL = {
     gift_paying: { critical: false, text: 'A gift: its Lightning payout to the recipient is in progress.' },
     gift_returning: { critical: false, text: 'A gift: it is being returned to its giver.' },
@@ -159,6 +162,9 @@ async function computeAlerts(db, config = {}) {
     //     holding somebody's money with no deadline, and the operator should know.
     //   - Held with no `gifts` row. Cannot happen through intake — the row is inserted
     //     before any address or invoice is shown — so if it does, a human needs to see it.
+    //   - Held for a day with its card still not paid for by credit card. The recipient
+    //     cannot redeem it, and for a posted card nothing is posted. Usually the giver
+    //     closed the payment page; they can pay from their order page or take the gift back.
     //
     // Its own try/catch: this is the one query here that reads a second table, and a
     // problem with `gifts` must not take the stranded-money list above down with it.
@@ -167,13 +173,16 @@ async function computeAlerts(db, config = {}) {
         heldGifts = await dbAll(
             db,
             `SELECT r.id, r.amountToSend, r.paymentReceivedSatoshis, r.paymentConfirmedAt, r.createdAt,
-                    g.id AS giftRowId, g.expiresAt
+                    g.id AS giftRowId, g.expiresAt, g.heldAt, g.cardOption,
+                    (g.expiresAt < ?) AS expired
              FROM requests r LEFT JOIN gifts g ON g.id = r.giftId
              WHERE r.giftId IS NOT NULL AND r.status = 'gift_held'
                AND r.opReturnTxId IS NULL AND r.refundTxId IS NULL
-               AND (g.id IS NULL OR g.expiresAt < ?)
+               AND (g.id IS NULL OR g.expiresAt < ?
+                    OR (g.cardPayment = 'stripe' AND g.cardPaidAt IS NULL
+                        AND COALESCE(g.heldAt, r.paymentConfirmedAt, r.createdAt) < ?))
              ORDER BY r.createdAt ASC`,
-            [new Date().toISOString()]
+            [new Date().toISOString(), new Date().toISOString(), new Date(Date.now() - CARD_UNPAID_AFTER_MS).toISOString()]
         );
     } catch (error) {
         console.error(`[Alerts] Could not read held gifts: ${error.message}`);
@@ -187,6 +196,15 @@ async function computeAlerts(db, config = {}) {
                 title: `Held gift of ${sats(r.amountToSend)} has no gift record`,
                 detail: `The payment (${sats(r.paymentReceivedSatoshis)}) is held, but the order's gift details are missing, so it can be neither claimed nor returned by its giver. Needs manual handling.`,
                 since: r.paymentConfirmedAt || r.createdAt,
+            });
+        } else if (!r.expired) {
+            alerts.push({
+                severity: 'info',
+                kind: 'gift_card_unpaid',
+                requestId: r.id,
+                title: `Gift of ${sats(r.amountToSend)} is held, but its card is not paid for`,
+                detail: `The bitcoin arrived; the credit-card payment for the card did not. The gift cannot be redeemed${r.cardOption === 'A' ? ' and the card is not to be posted' : ''} until it does. The giver can pay from their order page, or take the gift back.`,
+                since: r.heldAt || r.paymentConfirmedAt || r.createdAt,
             });
         } else {
             alerts.push({

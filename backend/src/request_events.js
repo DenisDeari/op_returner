@@ -79,6 +79,11 @@ const KINDS = Object.freeze({
     GIFT_RETURN_UNKNOWN: 'gift_return_unknown',
     // The operator settling one of the two unknown outcomes, or releasing a failed claim.
     GIFT_RESOLVED: 'gift_resolved',
+    // The card paid for by credit card (stripe_card.js): a Checkout page was made, the
+    // payment was recorded, or a second payment arrived for a card already paid.
+    GIFT_CARD_CHECKOUT: 'gift_card_checkout',
+    GIFT_CARD_PAID: 'gift_card_paid',
+    GIFT_CARD_PAID_TWICE: 'gift_card_paid_twice',
 });
 
 const MAX_DETAIL_CHARS = 2000;

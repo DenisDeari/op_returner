@@ -354,7 +354,25 @@ const GIFT_COLUMN_MIGRATIONS = [
     'ADD COLUMN payoutFailure TEXT',
     'ADD COLUMN returnedAt TEXT',
     'ADD COLUMN returnDestination TEXT',
+    // The Stripe payment that paid for the card (stripe_card.js), for a refund by hand.
+    'ADD COLUMN stripePaymentIntent TEXT',
 ];
+
+// Stripe webhook events that concerned one of our gift cards, by Stripe's own event id.
+// Stripe delivers an event more than once — on a timeout, on a retry, sometimes for no
+// reason — and this is what makes the second delivery a no-op before anything is looked
+// up. It is NOT what keeps a card from being recorded as paid twice: the conditional
+// UPDATE on gifts.cardPaidAt is. Events of the account's other product never get here.
+const CREATE_STRIPE_EVENTS_SQL = `
+    CREATE TABLE IF NOT EXISTS stripe_events (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        receivedAt TEXT NOT NULL,
+        giftId TEXT,
+        sessionId TEXT,
+        outcome TEXT
+    );
+`;
 
 const CREATE_SYSTEM_SETTINGS_SQL = `
     CREATE TABLE IF NOT EXISTS system_settings (
@@ -381,6 +399,7 @@ function allStatements() {
         CREATE_WALL_VOTES_SQL,
         CREATE_GIFTS_SQL,
         ...GIFT_COLUMN_MIGRATIONS.map((m) => `ALTER TABLE gifts ${m}`),
+        CREATE_STRIPE_EVENTS_SQL,
     ];
 }
 
@@ -396,5 +415,6 @@ module.exports = {
     CREATE_WALL_VOTES_SQL,
     CREATE_GIFTS_SQL,
     GIFT_COLUMN_MIGRATIONS,
+    CREATE_STRIPE_EVENTS_SQL,
     allStatements,
 };

@@ -166,6 +166,11 @@ it. No customer hit this. The guard now sits on both publishing passes and delib
 | A pull-back returns exactly the gift, the way it was paid, and publishes nothing | `gift_claims.js` `takeBack` |
 | A recipient address is one of the five standard types | `gift_claims.js` `standardRecipientScript` |
 | The treasury ceiling is raised only by a claimed gift's own payout, for that one transaction | `lightning.js` `fulfilOnce` |
+| A Stripe webhook body is a doorbell: verified, then only an event id and a session id are read; "paid" is asked of Stripe | `stripe_card.js` `handleWebhook`, `sessionPaysGift` |
+| A card is marked paid by one conditional UPDATE, for exactly its price in EUR | `stripe_card.js` `recordCardPaid` |
+| At most one payable Checkout page per gift; none is made when Stripe cannot be asked | `stripe_card.js` `startCheckout` |
+| Nothing about the giver, and no order link, goes to Stripe; no metadata key the account's other product reads | `stripe_card.js` `createSession` |
+| `stripe_card.js` requires no money module and none requires it | asserted in `christmas.js` |
 | A claim code and an order link are never stored — only their SHA-256 | `gifts.js`, `routes/christmas.js` |
 | A gift row is never on the wall | `wall.js` `WALL_WHERE_SQL` |
 | A held gift is excluded from the stranded reports only while it is a gift AND `gift_held` | `reconcile.js`, `alerts.js` |
@@ -205,9 +210,10 @@ backend/src/
   routes/wallet.js      admin-only, strictly read-only wallet API
   gifts.js              Christmas gift cards: codes, order validation, the held state, the giver's view
   gift_claims.js        a held gift leaves: claimed (on-chain, Lightning), locked, taken back; the operator's resolutions
+  stripe_card.js        the card by credit card: Stripe Checkout, its webhook, and asking Stripe whether it was paid
   gift_pricing.js       what a gift costs — pure arithmetic, from each builder's own estimate
   eur_rate.js           the EUR price, for the card only; never required by a money path
-  routes/christmas.js   /api/christmas: config, quote, order intake, the giver's order view, lock, take-back, claim
+  routes/christmas.js   /api/christmas: config, quote, order intake, the giver's order view, lock, take-back, card checkout, claim
   routes/auth.js        the admin bearer check, shared by admin.js and wallet.js
                         (behind http_hygiene.js adminFromHomeOnly, which keeps the internet out)
 ```
@@ -1513,8 +1519,10 @@ the phases still to build. Read it before touching any of this.**
 
 **Built and live, switched off (2026-11-20):** a gift can be ordered, paid and **held**
 (phase 1), and then **claimed** by its recipient or **locked and taken back** by its giver
-(phase 2). Paying the card by credit card (phase 3) and the real pages (phase 4) are *not*
-in this tree, so there is nothing to sell a gift from and nothing to scan a code into yet.
+(phase 2), and its card can be paid for by credit card through Stripe (phase 3 — built, but
+**not offered** until this service has its own Stripe webhook secret). The real pages
+(phase 4) are *not* in this tree, so there is nothing to sell a gift from and nothing to
+scan a code into yet.
 
 - **Never build in the live checkout.** `backend/` is bind-mounted, so a file changed here
   is loaded by the next restart, tested or not. Later phases are built on branch
@@ -1724,6 +1732,63 @@ guessing from being free.
 Kommando knows the four new statuses (Kommando's Refund button is refused by the server,
 which is safe but not helpful). Both belong with the pages, before the product is switched on.
 
+### The card by credit card (`stripe_card.js`)
+
+**Stripe sells the card — never bitcoin.** The paper, the print and the postage, for euros.
+The gift is always the giver's own bitcoin, paid the ordinary way. An order with
+`cardPayment: 'stripe'` is therefore **two payments, in either order**: bitcoin for gift +
+reserve (no card price in sats, so no EUR rate is needed), and a Stripe Checkout for the
+card. It can be held with the card unpaid, but not claimed: every claim statement requires
+`gifts.cardPaidAt` (`gift_claims.js`). The bitcoin payment stamps `cardPaidAt` only for a
+card paid *in bitcoin* (`gifts.onHeld`).
+
+`stripe_card.js` writes exactly one thing that matters, `gifts.cardPaidAt`, through **one
+conditional `UPDATE`**. It requires no module that builds, signs, broadcasts, pays or
+refunds, and none of those requires it — the suite checks both directions.
+
+| | |
+|---|---|
+| The giver pays | `POST /api/christmas/order/:token/card-checkout` answers with a Checkout URL: one-time, **card only**, EUR, the price fixed on the gift row, `SATWIRE` on the statement, payable for two hours. The page redirects to it |
+| At most one payable page per gift | an open session is handed back again; one about to run out is **expired at Stripe first**, then a new one is made; if Stripe cannot be asked, or the old one cannot be expired, **nothing new is made** (503). Two payable pages is how a card gets paid twice. One caller at a time per gift |
+| Stripe says it was paid | `POST /api/webhook/stripe`. **A webhook body is a doorbell.** Its signature is checked (`Stripe-Signature`, HMAC-SHA256 over `<t>.<raw body>`, five minutes' tolerance), and then only an event id and a session id are read from it. Whether the card is paid is asked of Stripe with our own key (`getSession`) and decided by `sessionPaysGift`: paid, in EUR, **exactly** the card's price, one-time, in the key's own mode, and carrying this gift's id in metadata only our key could have written |
+| The webhook never arrives | the giver's page and the recipient's page both ask Stripe themselves (`syncCard`): at most once per gift every 20 seconds, never an error for the page. A recipient is not turned away because a webhook went missing |
+| Stripe cannot be reached when the webhook rings | **503**, nothing recorded and nothing remembered, so Stripe's redelivery counts |
+| The same event again | `stripe_events` (Stripe's event id) makes it a no-op before any lookup. It is not what prevents a double record — the conditional `UPDATE` is |
+| A second payment for one card | changes nothing on the gift, is written to the history (`gift_card_paid_twice`) and sent to the operator, who refunds it in Stripe. **This code cannot refund**: the only Stripe paths it knows are Checkout sessions |
+| The gift is taken back | exactly the gift goes back. The card price stays, by the operator's decision; nothing calls Stripe |
+
+**The Stripe account is shared with another product (Bubby).** Its webhook receives our
+events and ours receives its. Every session made here carries `metadata.kind =
+'satwire_gift_card'` and `metadata.satwire_gift`, and deliberately **none of `user_id`,
+`strategy_id`, `tier`** — those are what Bubby's handler acts on (checked against
+`~/code/snp/routers/subscriptions.py`, 2026-11-20). Every event without our `kind` is
+answered 200 and not touched: no lookup, no row. **Do not add a metadata key without
+reading Bubby's handler first.** The Checkout page and the card statement show the
+*account's* name with `SATWIRE` appended; see the rehearsal.
+
+**Nothing about the giver goes to Stripe**: not the message, not the name or the postal
+address, and above all not the order link — it is a capability. `success_url` is the bare
+`/christmas/order?card=paid`; the page finds its own order again. The gift id that does go
+is a row id; the codes are derived from it under a secret Stripe never sees.
+
+**Offered only when configured:** `CARD_CHECKOUT_CONFIGURED` needs `STRIPE_SECRET_KEY`
+*and* `STRIPE_WEBHOOK_SECRET`. Without both, `/config` lists only `bitcoin`, an order with
+`cardPayment: 'stripe'` is refused with `503 card_payment_unavailable` **before anything is
+created** — a gift whose card can never be paid for must not take the giver's bitcoin —
+and the webhook answers 404. The webhook and the Checkout endpoint are gated on the
+secrets, **not** on `CHRISTMAS_ENABLED`: a card paid after the product was switched off is
+still recorded. `STRIPE_API_BASE` is a constant, not an environment variable: the key is
+sent to `api.stripe.com` and nowhere else.
+
+**The operator is told** (Telegram) when a card is paid, and when one is paid twice.
+`alerts.js` raises `gift_card_unpaid` (info) for a gift held a day with its card still
+unpaid: not redeemable, and for a posted card, not to be posted.
+
+**Not done:** nothing tells the operator about a card that was paid for an order whose
+bitcoin never came (the order is archived unpaid after a week like any other; the card
+payment stays in Stripe until refunded by hand). Decide in phase 4 whether the order page
+should make the giver pay the bitcoin first.
+
 ### The API (`routes/christmas.js`, mounted at `/api/christmas`)
 
 | | |
@@ -1734,14 +1799,15 @@ which is safe but not helpful). Both belong with the pages, before the product i
 | `GET /order/:token` | the giver's view, with what they can still do (`canLock`, `canTakeBack`, `takeBackVia`). Needs only `GIFT_CODE_SECRET`, not the switch, so a gift sold yesterday is still reachable when the product is off today |
 | `POST /order/:token/lock`, `/unlock` | stop the gift from being claimed, and allow it again. Idempotent |
 | `POST /order/:token/take-back` | `{ destination }` — a Bitcoin address for a gift paid on-chain, a Lightning address or an invoice for exactly the gift for one paid over Lightning |
+| `POST /order/:token/card-checkout` | the URL of a Stripe Checkout page for the card (see above). 409 for a card paid in bitcoin, already paid, or an order that is closed |
 | `GET /claim/:code` | the recipient's view |
 | `POST /claim/:code` | `{ method: 'onchain', address }` or `{ method: 'lightning', destination }`. **202** with `state: 'checking'` means the outcome is with the operator: accepted, not finished |
 
 Everything about a gift that already exists needs only the secret, never the switch:
 switching the product off must not strand a card that is in the post.
 
-`cardPayment: 'stripe'` is refused with `503 card_payment_unavailable` before anything is
-created — a gift whose card can never be paid for must not take the giver's bitcoin.
+`POST /api/webhook/stripe` (in `routes/webhook.js`) is the one Christmas endpoint outside
+this router.
 
 ### The pages
 
@@ -1759,10 +1825,17 @@ created — a gift whose card can never be paid for must not take the giver's bi
 `CHRISTMAS_ENABLED=true` and a `GIFT_CODE_SECRET` of at least 32 characters in `.env`, then
 `docker compose up -d webapp` — a restart alone does not re-read the environment.
 
+For the card by credit card, additionally: in the Stripe dashboard (Developers → Webhooks)
+add an endpoint `https://satwire.io/api/webhook/stripe` for the event
+`checkout.session.completed` (and `checkout.session.async_payment_succeeded`), and put
+**that endpoint's** signing secret (`whsec_…`) into `.env` as `STRIPE_WEBHOOK_SECRET`.
+Bubby's secret belongs to Bubby's endpoint and will not verify here. `STRIPE_SECRET_KEY`
+is already in `.env`; `docker-compose.yml` passes both from the next `up -d`.
+
 ## Testing
 
 There is no test runner in the repo. Verification lives outside it, in
-`/home/admin/op_returner_tests/` — **1,603 assertions across seventeen files** (counted
+`/home/admin/op_returner_tests/` — **1,674 assertions across seventeen files** (counted
 2026-11-20), all offline:
 
 - `unit_harness.js` — 91. Intake validation, builder guards, sizing, dust, Taproot,
@@ -1821,9 +1894,10 @@ There is no test runner in the repo. Verification lives outside it, in
   a silent host before a refusal, and conflicts that are or are not yet confirmed.
   **Fifty-seven bugs reintroduced, fifty-seven caught** (2026-10-02) — rerun that if you
   touch `lightning.js`, `treasury.js` or `signedTxFate`.
-- `christmas.js` — 341. Gift cards, both halves, against the real routers, a fake phoenixd
-  (which can refuse, run dry, or drop the connection mid-payment) and a stubbed chain
-  (which can time out, refuse, throw, or report its inputs spent).
+- `christmas.js` — 412. Gift cards, all of it, against the real routers, a fake phoenixd
+  (which can refuse, run dry, or drop the connection mid-payment), a stubbed chain
+  (which can time out, refuse, throw, or report its inputs spent) and a fake Stripe (which
+  can be down, refuse to make or expire a session, and describe a session any way at all).
   **Ordering and holding (A–F).** The price: 324 claim transactions built and signed by the
   real `op_return_creator.js` out of gift + reserve alone, to all five address types and
   message-only, and the treasury estimate for the Lightning rail. Intake: 28 invalid orders
@@ -1855,14 +1929,25 @@ There is no test runner in the repo. Verification lives outside it, in
   against all twelve things that could move it. A ledger at the end: every gift that left,
   left exactly one way. And the shape of `gift_claims.js` itself: which statements take a
   gift off hold, which put one back, and that the abandoned-lock pass never does.
-  **117 bugs reintroduced, 117 caught** (2026-11-20, `tools/christmas_mutations.py`, about
-  half an hour on the Pi). Two runs taught something. The first, in phase 1, missed a gift
+  **The card by credit card (K).** The order asks for gift + reserve and no EUR price; the
+  gift is held but not claimable until the card is paid. What is sent to Stripe, field by
+  field, and that nothing about the giver is. One session for three simultaneous clicks; an
+  old one expired before a new one; none made blind. Seven webhooks that are not Stripe's
+  refused before any lookup; a correctly signed event that *says* paid, not believed; nine
+  sessions Stripe reports as something other than this card's price, paid, refused by the
+  webhook and by the page's own check; a failed lookup answered 503 and then retried;
+  replays; the other product's events untouched; an id that is a path never reaching the
+  Stripe call. The webhook that never arrives, found by the giver's page, the recipient's
+  page, and the claim itself. Card first and bitcoin second. A card paid twice. The switches,
+  the alert, and that neither secret is in the database or in a log statement.
+  **158 bugs reintroduced, 158 caught** (2026-11-20, `tools/christmas_mutations.py`, about
+  forty minutes on the Pi). Two runs taught something. The first, in phase 1, missed a gift
   row born with the legacy `isPublic` default because a later statement repaired it, so
   `queue.js` is now also tested on its own. The second missed three, and one was a real
   gap: the operator's "paid" and "not paid" arriving together could leave a gift on hold
   *and* marked paid — claimable by nobody, though never paid twice. Each statement now
   checks the other's work, and both orders are tested. Rerun it if you touch `gifts.js`,
-  `gift_claims.js`, `gift_pricing.js`, `routes/christmas.js`, any of the three payment
+  `gift_claims.js`, `stripe_card.js`, `gift_pricing.js`, `routes/christmas.js`, any of the three payment
   statements, or the gift guards in `refund.js`, `request_service.js`, `reconcile.js`,
   `lightning.js` and `routes/admin.js`.
 - `wallet_view.js` — 16. What the wallet view asks the explorers: change only at the indices
@@ -1993,8 +2078,10 @@ Cloudflare tunnel token, and phoenixd's API password and webhook secret (`PHOENI
 same values as in `phoenix.conf` inside the phoenixd volume).
 
 For Christmas it also holds `STRIPE_SECRET_KEY` — a **live** key, the Bubby account's, copied
-on 2026-11-20; nothing reads it yet and it is not passed to the container — and, once the
-product is switched on, `GIFT_CODE_SECRET`. That one derives every card's claim code: it
+on 2026-11-20. `docker-compose.yml` passes it to the container from the next `up -d`, where
+`stripe_card.js` sends it to `api.stripe.com` and nowhere else; it does nothing until
+`STRIPE_WEBHOOK_SECRET` (this service's own endpoint's signing secret, not Bubby's) is
+there too. Neither is ever logged. And, once the product is switched on, `GIFT_CODE_SECRET`. That one derives every card's claim code: it
 must be **backed up like the mnemonic and never changed**, because a card already posted
 only works under the secret it was printed with.
 

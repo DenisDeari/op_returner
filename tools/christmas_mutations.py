@@ -21,6 +21,7 @@ MUT = '/tmp/sw_mut'
 TEST = sys.argv[1] if len(sys.argv) > 1 else f'{HOME}/op_returner_tests/christmas.js'
 PAID = "${gifts.PAID_STATUS_SQL}"
 G = 'gift_claims.js'
+S = 'stripe_card.js'
 M = [
  ('webhook records a gift as payment_confirmed', 'routes/webhook.js', f"SET status = {PAID}, paymentTxId", "SET status = 'payment_confirmed', paymentTxId"),
  ('self-heal records a gift as payment_confirmed', 'routes/api.js', f"SET status = {PAID}, paymentTxId", "SET status = 'payment_confirmed', paymentTxId"),
@@ -40,7 +41,7 @@ M = [
  ('Lightning gift accepted without asking the treasury', 'routes/christmas.js', "                if (!funding.ok) {", "                if (false) {"),
  ('gift intake not rate limited', 'routes/christmas.js', "            if (!gate.ok) {\n                console.warn(`[Christmas] Intake rate limit", "            if (false) {\n                console.warn(`[Christmas] Intake rate limit"),
  ('refused orders count against the limit', 'routes/christmas.js', "            const prepared = await prepare(req.body);\n            if (!prepared.ok) return res.status(prepared.status).json(prepared.body);\n            const { order, quote, eurPerBtc } = prepared;\n            const wantsLightning", "            { const g0 = withinLimit(intakeRateLimit, httpHygiene.clientIp(req), INTAKE_WINDOWS); if (g0.ok) g0.record(); }\n            const prepared = await prepare(req.body);\n            if (!prepared.ok) return res.status(prepared.status).json(prepared.body);\n            const { order, quote, eurPerBtc } = prepared;\n            const wantsLightning"),
- ('card by credit card accepted before it is built', 'routes/christmas.js', "const CARD_PAYMENTS_AVAILABLE = ['bitcoin'];", "const CARD_PAYMENTS_AVAILABLE = ['bitcoin', 'stripe'];"),
+ ('card by credit card accepted while Stripe is not configured', 'routes/christmas.js', "        if (!cardPaymentsAvailable(config).includes(order.cardPayment)) {", "        if (false) {"),
  ('unreadable EUR price priced as zero-cost card', 'routes/christmas.js', "            if (!rate.ok) {\n                return {\n                    ok: false, status: 503,\n                    body: { code: 'rate_unavailable'", "            if (false) {\n                return {\n                    ok: false, status: 503,\n                    body: { code: 'rate_unavailable'"),
  ('selling switch ignored', 'routes/christmas.js', "        if (!config.CHRISTMAS_ENABLED) return res.status(404).json({ error: 'Not found' });", "        if (false) return res.status(404).json({ error: 'Not found' });"),
  ('order link misses not limited', 'routes/christmas.js', "            gate.record();\n            res.status(404).json({ error: 'Order not found' });", "            res.status(404).json({ error: 'Order not found' });"),
@@ -71,7 +72,7 @@ M = [
  ('builder estimate moved by one vByte', 'op_return_creator.js', "    return Math.ceil(estimatedVBytes);\n}", "    return Math.ceil(estimatedVBytes) + 1;\n}"),
  ('expiry counted from purchase, not from the start date', 'gifts.js', "    const expiresAt = addMonths(redeemableFrom || now, expiryMonths);", "    const expiresAt = addMonths(now, expiryMonths);"),
  ('held gift never stamped', 'gifts.js', "             SET heldAt = COALESCE(heldAt, ?),", "             SET heldAt = heldAt, lang = COALESCE(lang, ?),"),
- ('expired gift raises no alert', 'alerts.js', "               AND (g.id IS NULL OR g.expiresAt < ?)", "               AND (g.id IS NULL OR g.expiresAt < ? AND 1 = 0)"),
+ ('expired gift raises no alert', 'alerts.js', "               AND (g.id IS NULL OR g.expiresAt < ?\n", "               AND (g.id IS NULL OR (g.expiresAt < ? AND 1 = 0)\n"),
  ('reconcile no longer counts held gifts', 'reconcile.js', "         WHERE giftId IS NOT NULL AND status = 'gift_held'\n           AND opReturnTxId IS NULL AND refundTxId IS NULL`,\n        []\n    );\n    const held", "         WHERE giftId IS NOT NULL AND status = 'gift_held' AND 1 = 0\n           AND opReturnTxId IS NULL AND refundTxId IS NULL`,\n        []\n    );\n    const held"),
  ('order view reachable without the secret', 'routes/christmas.js', "        if (!config.CHRISTMAS_CONFIGURED) return res.status(404).json({ error: 'Not found' });", "        if (false) return res.status(404).json({ error: 'Not found' });"),
  # ---------------------------------------------------------------------------------
@@ -142,6 +143,50 @@ M = [
  ('giver offered take-back for a claimed gift', 'gifts.js', "        canTakeBack: request.status === HELD && !request.archivedAt,", "        canTakeBack: true,"),
  ('unknown payout is not a critical alert', 'alerts.js', "    gift_payout_unknown: {\n        critical: true,", "    gift_payout_unknown: {\n        critical: false,"),
  ('unknown return is not a critical alert', 'alerts.js', "    gift_return_unknown: {\n        critical: true,", "    gift_return_unknown: {\n        critical: false,"),
+ # ---------------------------------------------------------------------------------
+ # Phase 3: the card by credit card. (stripe_card.js unless another file is named.)
+ # ---------------------------------------------------------------------------------
+ ('webhook signature not checked', S, "    if (!verifySignature(rawBody, signatureHeader, config.STRIPE_WEBHOOK_SECRET)) {", "    if (false) {"),
+ ('webhook timestamp not checked', S, "    if (Math.abs(nowMs / 1000 - Number(timestamp)) > SIGNATURE_TOLERANCE_SECONDS) return false;\n", ""),
+ ('signature computed without the timestamp', S, ".update(`${timestamp}.`).update(rawBody)", ".update(rawBody)"),
+ ('webhook believes its own body instead of asking Stripe', S, "    const pays = sessionPaysGift(fetched.session, gift, config);\n    if (!pays.ok) {\n        console.warn(`[Stripe] Event", "    const pays = sessionPaysGift(object, gift, config);\n    if (!pays.ok) {\n        console.warn(`[Stripe] Event"),
+ ('a session for another gift accepted', S, "    if (meta.kind !== KIND || meta.satwire_gift !== gift.id) return no('not for this gift');\n", ""),
+ ('an unpaid session accepted', S, "    if (session.payment_status !== 'paid') return no('not paid');\n", ""),
+ ('a payment in another currency accepted', S, "    if (session.currency !== 'eur') return no(`paid in ${session.currency}, not eur`);\n", ""),
+ ('a payment of another amount accepted', S, "    if (session.amount_total !== cardTotalCents(gift)) return no(`paid ${session.amount_total}, the card is ${cardTotalCents(gift)}`);\n", ""),
+ ('a payment in the wrong mode (live/test) accepted', S, "    if (session.livemode !== String(config.STRIPE_SECRET_KEY).startsWith('sk_live_')) return no('wrong mode (live/test)');\n", ""),
+ ('a subscription session accepted', S, "    if (session.mode !== 'payment') return no('not a one-time payment');\n", ""),
+ ('card marked paid unconditionally', S, "         WHERE id = ? AND cardPayment = 'stripe' AND cardPaidAt IS NULL`,\n        [now, session.id, paymentIntent, gift.id]", "         WHERE id = ?`,\n        [now, session.id, paymentIntent, gift.id]"),
+ ('a second payment for one card not reported', S, "    if (fresh && fresh.cardPayment === 'stripe' && fresh.cardPaidAt && fresh.stripeSessionId && fresh.stripeSessionId !== session.id) {", "    if (false) {"),
+ ('open Checkout page not reused', S, "            if (stillGood) return { ok: true, url: session.url };\n", ""),
+ ('old session not expired before a new one', S, "            const expired = await expireSession(config, session.id);\n", "            const expired = { ok: true };\n"),
+ ('new session made although Stripe could not be asked', S, "        if (!current.ok) {\n            console.warn(`[Stripe] Could not read session", "        if (false) {\n            console.warn(`[Stripe] Could not read session"),
+ ('a failed expire is ignored', S, "            if (!expired.ok) {\n                console.warn(`[Stripe] Could not expire", "            if (false) {\n                console.warn(`[Stripe] Could not expire"),
+ ('Checkout page for a closed order', S, "    if (request.archivedAt || request.refundTxId || CLOSED_STATUSES.has(request.status)) {", "    if (false) {"),
+ ('Checkout page for an expired gift', S, "    if (Date.parse(gift.expiresAt) <= Date.now()) {", "    if (false) {"),
+ ('Checkout page for a card paid in bitcoin', S, "    if (gift.cardPayment !== 'stripe') return refuse(409, 'not_card_order'", "    if (false) return refuse(409, 'not_card_order'"),
+ ('simultaneous clicks make several sessions', S, "    if (inFlight.has(id)) return inFlight.get(id);\n", ""),
+ ("the other product's events are not left alone", S, "    if (meta.kind !== KIND) return { status: 200 };\n", ""),
+ ('a replayed event asks Stripe again', S, "    if (await dbGet(db, 'SELECT id FROM stripe_events WHERE id = ?', [event.id])) return { status: 200 };\n", ""),
+ ('session id from the webhook body not checked', S, "    if (!UUID_RE.test(giftId) || !SESSION_ID_RE.test(sessionId)) {", "    if (!UUID_RE.test(giftId)) {"),
+ ('a failed lookup loses the event (answers 200)', S, "Stripe will deliver the event again.`);\n        return { status: 503 };", "Stripe will deliver the event again.`);\n        return { status: 200 };"),
+ ('the page hammers Stripe on every poll', S, "        if (now - (lastSync.get(gift.id) || 0) < SYNC_EVERY_MS) return gift;\n", ""),
+ ("the page's own check believes an unpaid session", S, "        if (!fetched.ok || !sessionPaysGift(fetched.session, gift, config).ok) return gift;", "        if (!fetched.ok) return gift;"),
+ ('postage left out of the Stripe price', S, "    if (gift.shippingEurCents > 0) {", "    if (false) {"),
+ ('gift id missing from the session metadata', S, "        ['metadata[satwire_gift]', gift.id],\n", ""),
+ ('SATWIRE missing from the card statement', S, "        ['payment_intent_data[statement_descriptor_suffix]', 'SATWIRE'],\n", ""),
+ ('payment methods not limited to cards', S, "        ['payment_method_types[0]', 'card'],\n", ""),
+ ('webhook answers without Stripe configured', 'routes/webhook.js', "            if (!stripeCard.isConfigured(config)) return res.status(404).end();\n", ""),
+ ('Stripe webhook needs the selling switch', 'routes/webhook.js', "            if (!stripeCard.isConfigured(config)) return res.status(404).end();", "            if (!stripeCard.isConfigured(config) || !config.CHRISTMAS_ENABLED) return res.status(404).end();"),
+ ('card checkout needs the selling switch', 'routes/christmas.js', "router.post('/order/:token/card-checkout', configured,", "router.post('/order/:token/card-checkout', selling,"),
+ ("the recipient's page does not ask Stripe", 'routes/christmas.js', "        if (!found.gift.cardPaidAt) found.gift = await stripeCard.syncCard(db, config, found.gift);\n", ""),
+ ("the giver's page does not ask Stripe", 'routes/christmas.js', "            const gift = await stripeCard.syncCard(db, config, found.gift);", "            const gift = found.gift;"),
+ ('a card paid by credit card is also charged in sats', 'routes/christmas.js', "        if (order.cardPayment === 'bitcoin') {", "        if (true) {"),
+ ('the bitcoin payment marks a credit-card card as paid', 'gifts.js', "cardPaidAt = CASE WHEN cardPayment = 'bitcoin' THEN COALESCE(cardPaidAt, ?) ELSE cardPaidAt END", "cardPaidAt = COALESCE(cardPaidAt, ?)"),
+ ('giver always offered to pay for the card', 'gifts.js', "        canPayCard: gift.cardPayment === 'stripe' && !gift.cardPaidAt\n", "        canPayCard: true\n"),
+ ('unpaid card never reported', 'alerts.js', "OR (g.cardPayment = 'stripe' AND g.cardPaidAt IS NULL\n", "OR (g.cardPayment = 'stripe' AND g.cardPaidAt IS NULL AND 1 = 0\n"),
+ ('unpaid card reported at once', 'alerts.js', "new Date(Date.now() - CARD_UNPAID_AFTER_MS).toISOString()]", "new Date(Date.now() + 60000).toISOString()]"),
+ ('Stripe counts as configured without a signing secret', 'config.js', " && STRIPE_WEBHOOK_SECRET.length >= 16;", ";"),
 ]
 ONLY = os.environ.get('ONLY')  # run just the mutations whose name contains this
 caught = missed = 0

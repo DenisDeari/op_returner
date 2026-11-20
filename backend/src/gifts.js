@@ -384,6 +384,10 @@ function publicOrderView(gift, request, now = new Date()) {
         shippingEurCents: gift.shippingEurCents,
         cardPayment: gift.cardPayment,
         cardPaid: !!gift.cardPaidAt,
+        // The card can still be paid for by credit card: while the order is open and the
+        // gift has not gone back. Whether Stripe answers is found out at the click.
+        canPayCard: gift.cardPayment === 'stripe' && !gift.cardPaidAt
+            && ['awaiting_payment', 'payment_seen', 'underpaid', 'held', 'held_not_yet_redeemable'].includes(state),
         feeRate: request.feeRate,
         redeemableFrom: gift.redeemableFrom,
         expiresAt: gift.expiresAt,

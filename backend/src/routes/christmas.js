@@ -13,6 +13,7 @@
 //   POST /order/:token/lock         stop the gift from being claimed
 //   POST /order/:token/unlock
 //   POST /order/:token/take-back    { destination }  the gift goes back to its giver
+//   POST /order/:token/card-checkout   a Stripe Checkout page for the card (stripe_card.js)
 //
 //   GET  /claim/:code               the recipient's view: what the card is worth, and its state
 //   POST /claim/:code               { method: 'onchain', address } | { method: 'lightning', destination }
@@ -40,6 +41,7 @@ const { dbRun } = require('../db_utils');
 const gifts = require('../gifts');
 const giftClaims = require('../gift_claims');
 const giftPricing = require('../gift_pricing');
+const stripeCard = require('../stripe_card');
 const eurRate = require('../eur_rate');
 const lightning = require('../lightning');
 const notifier = require('../notifier');
@@ -47,10 +49,13 @@ const events = require('../request_events');
 const httpHygiene = require('../http_hygiene');
 const { withinLimit, sweepRateLimit, readPayloadLimits } = require('./api');
 
-// The card cannot be paid by credit card until the Stripe phase is built
-// (CHRISTMAS_PLAN.md, phase 3). Until then the order is refused BEFORE anything is
-// created — a gift whose card can never be paid for must not take the giver's bitcoin.
-const CARD_PAYMENTS_AVAILABLE = ['bitcoin'];
+// The card can be paid by credit card only while Stripe is configured — the key AND this
+// service's own webhook secret (config.js). Otherwise such an order is refused BEFORE
+// anything is created: a gift whose card can never be paid for must not take the giver's
+// bitcoin.
+function cardPaymentsAvailable(config) {
+    return stripeCard.isConfigured(config) ? ['bitcoin', 'stripe'] : ['bitcoin'];
+}
 
 function createChristmasRouter(db, rootNode, config, requestQueue) {
     const router = express.Router();
@@ -104,10 +109,10 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
         }
         const order = checked.order;
 
-        if (!CARD_PAYMENTS_AVAILABLE.includes(order.cardPayment)) {
+        if (!cardPaymentsAvailable(config).includes(order.cardPayment)) {
             return {
                 ok: false, status: 503,
-                body: { code: 'card_payment_unavailable', error: 'Paying for the card by credit card is not available yet. You can pay everything in bitcoin.' },
+                body: { code: 'card_payment_unavailable', error: 'Paying for the card by credit card is not available right now. You can pay everything in bitcoin.' },
             };
         }
 
@@ -166,7 +171,7 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
                 minFeeRate: config.MIN_FEE_RATE,
                 maxFeeRate: config.MAX_FEE_RATE,
                 defaultFeeRate: config.DEFAULT_FEE_RATE,
-                cardPayments: CARD_PAYMENTS_AVAILABLE,
+                cardPayments: cardPaymentsAvailable(config),
                 lightning: await lightning.isOffered(db, rootNode, config),
                 // For the page's preview only. A quote is priced from the server's own read.
                 eurPerBtc: rate.ok ? rate.eurPerBtc : null,
@@ -369,7 +374,10 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
         try {
             const found = await orderFor(req, res);
             if (!found) return;
-            res.status(200).json(gifts.publicOrderView(found.gift, found.request));
+            // A card paid by credit card whose webhook never arrived: ask Stripe (at most
+            // once every 20 seconds per gift, and never an error for the page).
+            const gift = await stripeCard.syncCard(db, config, found.gift);
+            res.status(200).json(gifts.publicOrderView(gift, found.request));
         } catch (error) {
             console.error('[Christmas] /order failed:', error.message);
             res.status(500).json({ error: 'Could not load the order.' });
@@ -449,6 +457,25 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
         }
     });
 
+    /**
+     * The giver pays for the card by credit card: answers with the URL of a Stripe
+     * Checkout page for exactly this card's price. The bitcoin for the gift is a separate
+     * payment, in either order; the gift can be claimed once both are in.
+     */
+    router.post('/order/:token/card-checkout', configured, async (req, res) => {
+        try {
+            const found = await orderFor(req, res);
+            if (!found) return;
+            const gate = withinLimit(moveRateLimit, httpHygiene.clientIp(req), MOVE_WINDOWS);
+            if (!gate.ok) return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+            gate.record();
+            answer(res, await stripeCard.startCheckout(db, config, found));
+        } catch (error) {
+            console.error('[Christmas] card checkout failed:', error.message);
+            res.status(500).json({ error: 'Could not start the card payment.' });
+        }
+    });
+
     // Claim codes that do not exist. As with order links, the code's 128 bits are what
     // protect a gift; this only stops guessing from being free. Per client address.
     const claimMissRateLimit = new Map();
@@ -473,6 +500,9 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
             res.status(404).json({ error: 'Gift not found' });
             return null;
         }
+        // A recipient must not be turned away because a webhook went missing: if the card
+        // was paid by credit card and we have not heard, ask Stripe before answering.
+        if (!found.gift.cardPaidAt) found.gift = await stripeCard.syncCard(db, config, found.gift);
         return found;
     }
 
@@ -516,4 +546,4 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
 }
 
 module.exports = createChristmasRouter;
-module.exports.CARD_PAYMENTS_AVAILABLE = CARD_PAYMENTS_AVAILABLE;
+module.exports.cardPaymentsAvailable = cardPaymentsAvailable;
