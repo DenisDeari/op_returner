@@ -38,6 +38,30 @@ const { dbGet, dbRun } = require('./db_utils');
 const HELD = 'gift_held';
 
 /**
+ * The other statuses only a gift can have (gift_claims.js). Like HELD, none of them is on
+ * any list reconcile.js publishes or refunds from.
+ *
+ *   gift_paying           a Lightning payout to the recipient is in flight. THE CLAIM LOCK.
+ *   gift_payout_unknown   phoenixd could not say whether that payout went through. A human
+ *                         settles it; nothing retries it, because a retry could pay twice.
+ *   gift_returning        the gift is going back to its giver. THE PULL-BACK LOCK.
+ *   gift_return_unknown   the same doubt, about a return.
+ *
+ * A claim that pays on-chain needs none of these: it gives the row its recipient and moves
+ * it straight to 'payment_confirmed', where the ordinary machinery publishes it. A
+ * finished return is 'refunded', with refundTxId set, like any refund.
+ */
+const PAYING = 'gift_paying';
+const PAYOUT_UNKNOWN = 'gift_payout_unknown';
+const RETURNING = 'gift_returning';
+const RETURN_UNKNOWN = 'gift_return_unknown';
+
+/** True for every status that exists only for gifts. Used where an operator's button must refuse. */
+function isGiftOnlyStatus(status) {
+    return typeof status === 'string' && status.startsWith('gift_');
+}
+
+/**
  * The status a row takes when its payment is confirmed, decided by the row itself.
  *
  * ONE string, used by every statement that records a payment (routes/webhook.js, the
@@ -315,8 +339,20 @@ function giftState(gift, request, now = new Date()) {
             if (t > Date.parse(gift.expiresAt)) return 'expired';
             return 'held';
         }
+        case PAYING:
+        case PAYOUT_UNKNOWN:
+            return 'being_claimed';
+        case 'payment_confirmed':
+        case 'processing_op_return':
+        case 'op_return_failed':
+            // Reached only through a claim: a gift's own payment never puts it here.
+            return 'claimed_publishing';
         case 'op_return_broadcasted':
             return 'claimed';
+        case RETURNING:
+            return 'returning';
+        case RETURN_UNKNOWN:
+            return 'return_checking';
         case 'refunded':
             return 'returned';
         default:
@@ -352,6 +388,20 @@ function publicOrderView(gift, request, now = new Date()) {
         redeemableFrom: gift.redeemableFrom,
         expiresAt: gift.expiresAt,
         heldAt: gift.heldAt || (request.status === HELD ? request.paymentConfirmedAt : null),
+        // What the giver can still do. A held gift can be locked and taken back — also
+        // before its start date and after its expiry, which are the cases that is for.
+        locked: !!gift.lockedAt,
+        canLock: request.status === HELD,
+        canTakeBack: request.status === HELD && !request.archivedAt,
+        // A gift goes back the way it was paid, and it is exactly the gift that goes back.
+        takeBackVia: lightning ? 'lightning' : 'onchain',
+        takeBackSats: gift.giftSats,
+        claimed: gift.claimedAt ? {
+            at: gift.claimedAt,
+            method: gift.claimMethod,
+            txId: request.opReturnTxId || null,
+        } : null,
+        returned: gift.returnedAt ? { at: gift.returnedAt, reference: request.refundTxId || null } : null,
         payment: {
             requestId: request.id,
             method: lightning ? 'lightning' : 'onchain',
@@ -422,6 +472,11 @@ async function redactAbandonedShipping(db) {
 
 module.exports = {
     HELD,
+    PAYING,
+    PAYOUT_UNKNOWN,
+    RETURNING,
+    RETURN_UNKNOWN,
+    isGiftOnlyStatus,
     PAID_STATUS_SQL,
     isGiftRow,
     claimCode,

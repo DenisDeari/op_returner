@@ -10,6 +10,22 @@
 const { dbAll } = require('./db_utils');
 const confirmWatch = require('./confirm_watch');
 
+// What the stranded-money alert says about a Christmas gift that is NOT simply held —
+// a payout or a return in flight or in doubt, or a claim that failed to publish.
+// Keyed on the request row's status. See gift_claims.js.
+const GIFT_STATUS_DETAIL = {
+    gift_paying: { critical: false, text: 'A gift: its Lightning payout to the recipient is in progress.' },
+    gift_returning: { critical: false, text: 'A gift: it is being returned to its giver.' },
+    gift_payout_unknown: {
+        critical: true,
+        text: "A gift: a Lightning payout to the recipient was attempted and its outcome is UNKNOWN. Check phoenixd's outgoing payments, then settle it as paid or not paid. Nothing retries it.",
+    },
+    gift_return_unknown: {
+        critical: true,
+        text: 'A gift: it was being returned to its giver and the outcome is UNKNOWN. Check whether the return went through, then settle it as returned or not returned. Nothing retries it.',
+    },
+};
+
 // How long a request may sit mid-fulfilment or mid-refund before it counts as stuck.
 const STUCK_AFTER_MS = 30 * 60 * 1000;
 
@@ -33,7 +49,7 @@ async function computeAlerts(db, config = {}) {
         db,
         `SELECT id, address, status, failureReason, refundFailureReason,
                 paymentReceivedSatoshis, requiredAmountSatoshis, refundAddress,
-                attemptCount, createdAt, paymentMethod, lnRefundAddress, pendingTxId, archivedAt
+                attemptCount, createdAt, paymentMethod, lnRefundAddress, pendingTxId, archivedAt, giftId
          FROM requests
          WHERE paymentTxId IS NOT NULL
            AND opReturnTxId IS NULL
@@ -42,10 +58,27 @@ async function computeAlerts(db, config = {}) {
          ORDER BY createdAt ASC`
     );
 
+    // For the gifts among them: what was paid out, and what last went wrong. Read
+    // separately and guarded, so a problem with `gifts` cannot cost the list itself.
+    const giftFacts = new Map();
+    try {
+        const rows = await dbAll(
+            db,
+            `SELECT g.requestId, g.giftSats, g.payoutRef, g.payoutFailure, g.claimMethod
+             FROM gifts g JOIN requests r ON r.id = g.requestId
+             WHERE r.paymentTxId IS NOT NULL AND r.opReturnTxId IS NULL AND r.refundTxId IS NULL`
+        );
+        for (const g of rows) giftFacts.set(g.requestId, g);
+    } catch (error) {
+        console.error(`[Alerts] Could not read gift details: ${error.message}`);
+    }
+
     for (const r of stranded) {
         const underpaid = r.paymentReceivedSatoshis != null
             && r.paymentReceivedSatoshis < r.requiredAmountSatoshis;
         const exhausted = (r.attemptCount || 0) >= maxAttempts;
+        const giftStatus = GIFT_STATUS_DETAIL[r.status] || null;
+        const gift = giftFacts.get(r.id) || null;
 
         let detail;
         if (underpaid) {
@@ -62,7 +95,11 @@ async function computeAlerts(db, config = {}) {
         }
 
         const lightning = r.paymentMethod === 'lightning';
-        if (lightning) {
+        // A gift that has been held is past the point where "refund the payer" means
+        // anything; the refund sentences below are for orders, and for a gift that never
+        // was held (underpaid, or paid after it was withdrawn).
+        const heldGift = !!r.giftId && r.status !== 'pending_payment' && r.status !== 'payment_detected';
+        if (lightning && !heldGift) {
             // A Lightning order has no payer address on the chain. Its refund goes to a
             // Lightning address the customer types in, so the useful thing to say is
             // whether they have, and what happened when we tried.
@@ -80,12 +117,27 @@ async function computeAlerts(db, config = {}) {
             } else {
                 detail += ' Paid over Lightning.';
             }
-        } else if (!r.refundAddress) {
+        } else if (!lightning && !r.refundAddress && !r.giftId) {
             detail += ' No refund address on record, so it cannot be refunded automatically.';
         }
 
+        if (giftStatus) {
+            // A gift mid-payout or mid-return is not "awaiting processing"; say what it is.
+            detail = `${giftStatus.text}${gift && gift.payoutFailure ? ` Last result: ${gift.payoutFailure}.` : ''}`;
+        } else if (heldGift) {
+            if (r.pendingTxId) {
+                detail += ` A treasury transaction (${r.pendingTxId}) was signed for it and may already be on-chain — check before doing anything else.`;
+            }
+            // A claimed gift that has not been published. It is never refunded
+            // automatically, and whether the gift itself is already with its recipient
+            // decides what the operator may do with it.
+            detail += gift && gift.payoutRef
+                ? ` This is a claimed gift, and the gift itself (${sats(gift.giftSats)}) has ALREADY been paid to its recipient over Lightning — only the message is unpublished. Fulfil it; never refund or release it.`
+                : ' This is a claimed gift. It is never refunded automatically: fulfil it again, or release it so it can be claimed again or taken back.';
+        }
+
         alerts.push({
-            severity: (exhausted || r.status === 'refund_failed' || underpaid) ? 'critical' : 'warning',
+            severity: (exhausted || r.status === 'refund_failed' || underpaid || (giftStatus && giftStatus.critical)) ? 'critical' : 'warning',
             kind: underpaid ? 'underpaid' : 'funds_held',
             requestId: r.id,
             title: underpaid
@@ -152,7 +204,7 @@ async function computeAlerts(db, config = {}) {
     const stuck = await dbAll(
         db,
         `SELECT id, status, lastAttemptAt, createdAt FROM requests
-         WHERE status IN ('processing_op_return', 'refund_processing')
+         WHERE status IN ('processing_op_return', 'refund_processing', 'gift_paying', 'gift_returning')
            AND opReturnTxId IS NULL AND refundTxId IS NULL
            AND COALESCE(lastAttemptAt, createdAt) < ?`,
         [stuckCutoff]
@@ -163,7 +215,9 @@ async function computeAlerts(db, config = {}) {
             kind: 'stuck',
             requestId: r.id,
             title: `Order stuck in "${r.status.replace(/_/g, ' ')}" for over 30 minutes`,
-            detail: 'Probably interrupted by a restart. The reconciliation job should release it on its next pass.',
+            detail: r.status === 'gift_paying' || r.status === 'gift_returning'
+                ? 'Probably interrupted by a restart. The reconciliation job will hand it to you as "outcome unknown" on its next pass; it is never retried.'
+                : 'Probably interrupted by a restart. The reconciliation job should release it on its next pass.',
             since: r.lastAttemptAt || r.createdAt,
         });
     }

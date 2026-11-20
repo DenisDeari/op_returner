@@ -217,6 +217,68 @@ async function payLightningAddress(config, { address, amountSat, message }) {
 }
 
 /**
+ * Reads a BOLT11 invoice with phoenixd's own parser. Nothing is paid.
+ *
+ * @returns {Promise<{ok: true, chain: string, amountMsat: number|null, paymentHash: string,
+ *   expiresAtMs: number} | {ok: false, reason: string, invalid: boolean}>}
+ *   `invalid` is true when phoenixd refused the string itself (a 4xx): not an invoice.
+ */
+async function decodeInvoice(config, invoice) {
+    try {
+        const res = await phoenixdPost(config, '/decodeinvoice', { invoice });
+        const d = res.data || {};
+        if (!/^[0-9a-f]{64}$/.test(String(d.paymentHash || ''))) {
+            return { ok: false, reason: 'malformed decodeinvoice response', invalid: false };
+        }
+        const timestamp = Number(d.timestampSeconds);
+        // BOLT11's default when an invoice names no expiry.
+        const expiry = Number.isFinite(Number(d.expirySeconds)) && d.expirySeconds !== null ? Number(d.expirySeconds) : 3600;
+        return {
+            ok: true,
+            chain: String(d.chain || ''),
+            // phoenixd reports millisatoshi here (measured against the live node: a
+            // 4,730-sat invoice decodes as 4730000). null means an invoice with no amount.
+            amountMsat: d.amount === null || d.amount === undefined ? null : Number(d.amount),
+            paymentHash: String(d.paymentHash),
+            expiresAtMs: Number.isFinite(timestamp) ? (timestamp + expiry) * 1000 : 0,
+        };
+    } catch (error) {
+        const status = error && error.response && error.response.status;
+        return { ok: false, reason: describeAxiosError(error), invalid: status >= 400 && status < 500 };
+    }
+}
+
+/**
+ * Pays a BOLT11 invoice. The same three outcomes, with the same meaning, as
+ * payLightningAddress: 'sent', 'failed' (nothing left our node) and 'unknown' (it may
+ * have). The amount is the invoice's own; the caller has already checked it.
+ */
+async function payInvoice(config, { invoice }) {
+    try {
+        const res = await phoenixdPost(config, '/payinvoice', { invoice }, PAY_TIMEOUT_MS);
+        const d = res.data || {};
+        if (d.paymentHash && d.paymentPreimage !== undefined && d.recipientAmountSat !== undefined) {
+            return {
+                outcome: 'sent',
+                paymentHash: String(d.paymentHash),
+                recipientAmountSat: Number(d.recipientAmountSat),
+                routingFeeSat: Number(d.routingFeeSat) || 0,
+            };
+        }
+        if (typeof d.reason === 'string') {
+            return { outcome: 'failed', reason: d.reason };
+        }
+        return { outcome: 'unknown', reason: `unrecognised payinvoice response: ${JSON.stringify(d).slice(0, 200)}` };
+    } catch (error) {
+        const status = error && error.response && error.response.status;
+        if (status >= 400 && status < 500) {
+            return { outcome: 'failed', reason: describeAxiosError(error) };
+        }
+        return { outcome: 'unknown', reason: describeAxiosError(error) };
+    }
+}
+
+/**
  * Splices Lightning income out to an on-chain address. Used only by the operator's sweep
  * in routes/admin.js, always to the treasury address.
  */
@@ -906,9 +968,17 @@ async function fulfilOnce(request, db, rootNode, config) {
     // host might have taken them — and then the next call goes through its re-send path,
     // which asks the chain (signedTxFate) before anything new is built. Bounded, because
     // each try talks to the providers.
+    // A claimed Christmas gift pays its recipient out of the treasury, and that payout is
+    // the gift itself — up to a million sats, far over the ceiling every other treasury
+    // spend keeps. The room is added for THIS transaction only, and only as much as this
+    // gift's own payout: an order with no gift, or a gift already paid over Lightning
+    // (recipientValue 0), is held to the ordinary ceiling.
+    const spendConfig = gifts.isGiftRow(request) && recipientValue > 0
+        ? { ...config, TREASURY_MAX_SPEND_SATS: config.TREASURY_MAX_SPEND_SATS + recipientValue }
+        : config;
     let result;
     for (let tries = 0; tries < 3; tries++) {
-        result = await treasury.createSelfFundedOpReturn(spendRequest, rootNode, config, { onSigned });
+        result = await treasury.createSelfFundedOpReturn(spendRequest, rootNode, spendConfig, { onSigned });
         if (result.ok || result.reason !== 'treasury_inputs_stale') break;
     }
     invalidateTreasuryCache();
@@ -948,6 +1018,10 @@ const RETRYABLE_REFUND_PREFIXES = ['ln_refund_failed', 'ln_no_refund_address'];
  */
 function refundState(row, config = appConfig) {
     if (!isLightningRow(row) || !row.paymentTxId || row.opReturnTxId) return null;
+    // A Christmas gift is offered this form only if it was never held — paid after it was
+    // withdrawn, which leaves it 'pending_payment'. A gift that has been held goes back
+    // through its giver's pull-back or is settled by the operator; refund.js refuses it too.
+    if (gifts.isGiftRow(row) && row.status !== 'pending_payment') return null;
     if (row.refundTxId) return 'refunded';
     if (row.status === 'refund_processing') return 'in_progress';
     if (row.pendingTxId) return 'manual';
@@ -1106,6 +1180,8 @@ module.exports = {
     getBalance,
     getInfo,
     payLightningAddress,
+    decodeInvoice,
+    payInvoice,
     sendToAddress,
     verifyWebhookSignature,
     // addresses and pricing

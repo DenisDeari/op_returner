@@ -65,6 +65,20 @@ const KINDS = Object.freeze({
     // was recorded and the money put on hold instead of being published.
     GIFT_ORDERED: 'gift_ordered',
     GIFT_HELD: 'gift_held',
+    // Claiming and taking back (gift_claims.js). A payout is a Lightning payment to the
+    // recipient; a return is the gift going back to its giver.
+    GIFT_CLAIM_STARTED: 'gift_claim_started',
+    GIFT_PAID_OUT: 'gift_paid_out',
+    GIFT_PAYOUT_FAILED: 'gift_payout_failed',
+    GIFT_PAYOUT_UNKNOWN: 'gift_payout_unknown',
+    GIFT_LOCKED: 'gift_locked',
+    GIFT_UNLOCKED: 'gift_unlocked',
+    GIFT_RETURN_STARTED: 'gift_return_started',
+    GIFT_RETURNED: 'gift_returned',
+    GIFT_RETURN_FAILED: 'gift_return_failed',
+    GIFT_RETURN_UNKNOWN: 'gift_return_unknown',
+    // The operator settling one of the two unknown outcomes, or releasing a failed claim.
+    GIFT_RESOLVED: 'gift_resolved',
 });
 
 const MAX_DETAIL_CHARS = 2000;

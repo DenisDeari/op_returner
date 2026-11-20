@@ -2,13 +2,24 @@
 //
 // SatWire Christmas: ordering a bitcoin gift card. Mounted at /api/christmas.
 //
-// What is here so far is the first half of a gift's life — it can be priced, ordered and
-// paid, and its money is then HELD (gifts.js). Claiming and taking back are not built.
+// A gift is priced, ordered and paid here, and its money is then HELD (gifts.js); later it
+// is claimed by its recipient, or locked and taken back by its giver (gift_claims.js).
 //
-//   GET  /config          what the page needs to offer a gift: limits, prices, options
-//   POST /quote           the price of one order, with nothing created
-//   POST /gift            the order: a request row, a gift row, an address or an invoice
-//   GET  /order/:token    the giver's own view of their order
+//   GET  /config                    what the page needs to offer a gift
+//   POST /quote                     the price of one order, with nothing created
+//   POST /gift                      the order: a request row, a gift row, an address or an invoice
+//
+//   GET  /order/:token              the giver's own view of their order
+//   POST /order/:token/lock         stop the gift from being claimed
+//   POST /order/:token/unlock
+//   POST /order/:token/take-back    { destination }  the gift goes back to its giver
+//
+//   GET  /claim/:code               the recipient's view: what the card is worth, and its state
+//   POST /claim/:code               { method: 'onchain', address } | { method: 'lightning', destination }
+//
+// Only the first three sell something and need CHRISTMAS_ENABLED. Everything about a gift
+// that already exists needs only the code secret, so switching the product off never
+// strands a card that has been posted.
 //
 // THE ORDER OF THINGS IN POST /gift IS THE POINT, and it is the order routes/api.js keeps
 // for an ordinary request:
@@ -27,6 +38,7 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { dbRun } = require('../db_utils');
 const gifts = require('../gifts');
+const giftClaims = require('../gift_claims');
 const giftPricing = require('../gift_pricing');
 const eurRate = require('../eur_rate');
 const lightning = require('../lightning');
@@ -355,21 +367,148 @@ function createChristmasRouter(db, rootNode, config, requestQueue) {
      */
     router.get('/order/:token', configured, async (req, res) => {
         try {
-            const ip = httpHygiene.clientIp(req);
-            const gate = withinLimit(orderMissRateLimit, ip, ORDER_MISS_WINDOWS);
-            if (!gate.ok) {
-                res.setHeader('Retry-After', '600');
-                return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
-            }
-            const found = await gifts.findByOrderToken(db, req.params.token);
-            if (!found) {
-                gate.record();
-                return res.status(404).json({ error: 'Order not found' });
-            }
+            const found = await orderFor(req, res);
+            if (!found) return;
             res.status(200).json(gifts.publicOrderView(found.gift, found.request));
         } catch (error) {
             console.error('[Christmas] /order failed:', error.message);
             res.status(500).json({ error: 'Could not load the order.' });
+        }
+    });
+
+    /** Finds the giver's order for a link, counting misses. Answers the refusal itself. */
+    async function orderFor(req, res) {
+        const ip = httpHygiene.clientIp(req);
+        const gate = withinLimit(orderMissRateLimit, ip, ORDER_MISS_WINDOWS);
+        if (!gate.ok) {
+            res.setHeader('Retry-After', '600');
+            res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+            return null;
+        }
+        const found = await gifts.findByOrderToken(db, req.params.token);
+        if (!found) {
+            gate.record();
+            res.status(404).json({ error: 'Order not found' });
+            return null;
+        }
+        return found;
+    }
+
+    /** Turns a gift_claims.js answer into a response. */
+    function answer(res, result, okStatus = 200) {
+        if (result.ok) {
+            const { ok, ...body } = result;
+            // "checking" means the outcome is with the operator: accepted, not finished.
+            return res.status(body.state === 'checking' ? 202 : okStatus).json(body);
+        }
+        const body = { error: result.error, code: result.code };
+        if (result.needsConfirmation) body.needsConfirmation = result.needsConfirmation;
+        return res.status(result.status || 400).json(body);
+    }
+
+    router.post('/order/:token/lock', configured, async (req, res) => {
+        try {
+            const found = await orderFor(req, res);
+            if (!found) return;
+            answer(res, await giftClaims.lock(db, found));
+        } catch (error) {
+            console.error('[Christmas] lock failed:', error.message);
+            res.status(500).json({ error: 'Could not lock the gift.' });
+        }
+    });
+
+    router.post('/order/:token/unlock', configured, async (req, res) => {
+        try {
+            const found = await orderFor(req, res);
+            if (!found) return;
+            answer(res, await giftClaims.unlock(db, found));
+        } catch (error) {
+            console.error('[Christmas] unlock failed:', error.message);
+            res.status(500).json({ error: 'Could not unlock the gift.' });
+        }
+    });
+
+    // Taking a gift back moves money, and a Lightning return waits for phoenixd — up to two
+    // minutes. Per client address, so one giver hammering the button cannot queue payments.
+    const moveRateLimit = new Map();
+    const MOVE_WINDOWS = [{ ms: 60 * 60 * 1000, max: 20, label: 'hour' }];
+    setInterval(() => sweepRateLimit(moveRateLimit, 60 * 60 * 1000), 60 * 60 * 1000).unref?.();
+
+    router.post('/order/:token/take-back', configured, async (req, res) => {
+        try {
+            const found = await orderFor(req, res);
+            if (!found) return;
+            const gate = withinLimit(moveRateLimit, httpHygiene.clientIp(req), MOVE_WINDOWS);
+            if (!gate.ok) return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+            gate.record();
+            const body = req.body || {};
+            answer(res, await giftClaims.takeBack(db, rootNode, config, found, body.destination ?? body.address));
+        } catch (error) {
+            console.error('[Christmas] take-back failed:', error.message);
+            res.status(500).json({ error: 'Could not return the gift.' });
+        }
+    });
+
+    // Claim codes that do not exist. As with order links, the code's 128 bits are what
+    // protect a gift; this only stops guessing from being free. Per client address.
+    const claimMissRateLimit = new Map();
+    const CLAIM_MISS_WINDOWS = [{ ms: 10 * 60 * 1000, max: 10, label: '10 minutes' }];
+    setInterval(() => sweepRateLimit(claimMissRateLimit, 10 * 60 * 1000), 10 * 60 * 1000).unref?.();
+
+    /**
+     * Finds the gift for a claim code. Every refusal is the same 404 — a malformed code, an
+     * unknown one, an order link used as a claim code, and a gift that was never paid.
+     */
+    async function giftFor(req, res) {
+        const ip = httpHygiene.clientIp(req);
+        const gate = withinLimit(claimMissRateLimit, ip, CLAIM_MISS_WINDOWS);
+        if (!gate.ok) {
+            res.setHeader('Retry-After', '600');
+            res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+            return null;
+        }
+        const found = await giftClaims.findByClaimCode(db, req.params.code);
+        if (!found) {
+            gate.record();
+            res.status(404).json({ error: 'Gift not found' });
+            return null;
+        }
+        return found;
+    }
+
+    router.get('/claim/:code', configured, async (req, res) => {
+        try {
+            const found = await giftFor(req, res);
+            if (!found) return;
+            const lightningAvailable = found.request.status === gifts.HELD
+                ? await giftClaims.lightningCanPay(config, found.gift.giftSats)
+                : false;
+            res.status(200).json(giftClaims.publicClaimView(found.gift, found.request, { lightningAvailable }));
+        } catch (error) {
+            console.error('[Christmas] claim view failed:', error.message);
+            res.status(500).json({ error: 'Could not load the gift.' });
+        }
+    });
+
+    router.post('/claim/:code', configured, async (req, res) => {
+        try {
+            const found = await giftFor(req, res);
+            if (!found) return;
+            const gate = withinLimit(moveRateLimit, httpHygiene.clientIp(req), MOVE_WINDOWS);
+            if (!gate.ok) return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+            gate.record();
+
+            const body = req.body || {};
+            if (body.method === 'onchain') {
+                return answer(res, await giftClaims.claimOnchain(db, rootNode, config, found, body.address));
+            }
+            if (body.method === 'lightning') {
+                return answer(res, await giftClaims.claimLightning(db, rootNode, config, found, body.destination));
+            }
+            return res.status(400).json({ error: "method must be 'onchain' or 'lightning'.", code: 'bad_request' });
+        } catch (error) {
+            console.error('[Christmas] claim failed:', error.message);
+            res.status(500).json({ error: 'Could not redeem the gift.' });
         }
     });
 

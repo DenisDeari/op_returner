@@ -19,6 +19,7 @@ const notifier = require('./notifier');
 const txSizing = require('./tx_sizing');
 const events = require('./request_events');
 const lightning = require('./lightning');
+const gifts = require('./gifts');
 
 // Statuses from which an AUTOMATIC refund may begin.
 //
@@ -36,6 +37,10 @@ const OPERATOR_REFUNDABLE_STATUSES = [
     'payment_detected',
     'payment_confirmed',
 ];
+
+// The only statuses a Christmas gift may be refunded from by this module: the ones it can
+// have BEFORE it is held. See the guard in attemptRefund.
+const GIFT_REFUNDABLE_STATUSES = ['pending_payment', 'payment_detected'];
 
 /**
  * Estimates the vbyte size of a P2WPKH sweep: overhead + n inputs + 1 output.
@@ -90,6 +95,16 @@ async function attemptRefund(request, db, rootNode, config, options = {}) {
     }
     if (!allowedStatuses.includes(request.status)) {
         return { ok: false, reason: `not_refundable_from_status_${request.status}` };
+    }
+    // A Christmas gift is refunded HERE only if it was never held: an underpayment, or a
+    // payment that arrived after the order was withdrawn. Once it has been held, this
+    // function is the wrong tool whatever its status says — it sends the WHOLE payment to
+    // the address it came from, and a held gift may already have been paid out to its
+    // recipient over Lightning (gift_claims.js), or belong back with a giver who names
+    // their own address. A claim that failed is released or settled by the operator; it is
+    // never refunded from here, by anyone.
+    if (gifts.isGiftRow(request) && !GIFT_REFUNDABLE_STATUSES.includes(request.status)) {
+        return { ok: false, reason: `gift_not_refundable_from_status_${request.status}` };
     }
     // A Lightning payment has no UTXO at the payment address and no payer address on the
     // chain. It goes back over Lightning, to an address the customer gives us — a
@@ -262,5 +277,6 @@ module.exports = {
     refundById,
     REFUNDABLE_STATUSES,
     OPERATOR_REFUNDABLE_STATUSES,
+    GIFT_REFUNDABLE_STATUSES,
     estimateRefundVBytes,
 };

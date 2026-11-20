@@ -326,6 +326,36 @@ const CREATE_GIFTS_SQL = `
     );
 `;
 
+// Additive column migrations for `gifts`, applied on every boot exactly like
+// REQUEST_COLUMN_MIGRATIONS: "duplicate column name" is the expected no-op.
+//
+// Everything here RECORDS what happened to a gift. None of it is the money state — that is
+// still the request row's status — with one exception that is a rule, not a state:
+//
+//   lockedAt   the giver's lock. A locked gift cannot be claimed (gift_claims.js checks it
+//              in the same statement that takes the claim), so the giver can stop a lost
+//              card at once and decide later whether to take the gift back.
+//
+//   claimedAt / claimMethod / claimDestination   who claimed it, and how
+//   payoutRef / payoutFeeSats / payoutAt         a Lightning payout that LEFT our node:
+//              'ln:<paymentHash>'. Once this is set the gift itself has been paid, and
+//              nothing may ever pay it again — every claim and pull-back statement
+//              requires it to be NULL.
+//   payoutFailure   the last payout or return that did not go through, for the operator
+//   returnedAt / returnDestination               a pull-back by the giver
+const GIFT_COLUMN_MIGRATIONS = [
+    'ADD COLUMN lockedAt TEXT',
+    'ADD COLUMN claimedAt TEXT',
+    'ADD COLUMN claimMethod TEXT',
+    'ADD COLUMN claimDestination TEXT',
+    'ADD COLUMN payoutRef TEXT',
+    'ADD COLUMN payoutFeeSats INTEGER',
+    'ADD COLUMN payoutAt TEXT',
+    'ADD COLUMN payoutFailure TEXT',
+    'ADD COLUMN returnedAt TEXT',
+    'ADD COLUMN returnDestination TEXT',
+];
+
 const CREATE_SYSTEM_SETTINGS_SQL = `
     CREATE TABLE IF NOT EXISTS system_settings (
         key TEXT PRIMARY KEY,
@@ -350,6 +380,7 @@ function allStatements() {
         CREATE_DAILY_COUNTERS_SQL,
         CREATE_WALL_VOTES_SQL,
         CREATE_GIFTS_SQL,
+        ...GIFT_COLUMN_MIGRATIONS.map((m) => `ALTER TABLE gifts ${m}`),
     ];
 }
 
@@ -364,5 +395,6 @@ module.exports = {
     CREATE_DAILY_COUNTERS_SQL,
     CREATE_WALL_VOTES_SQL,
     CREATE_GIFTS_SQL,
+    GIFT_COLUMN_MIGRATIONS,
     allStatements,
 };

@@ -334,6 +334,43 @@ function notifyGiftHeld({ requestId, amount, giftSats, message, paymentMethod, c
     );
 }
 
+/** A gift was claimed: the recipient has been paid, or their transaction is on its way. */
+function notifyGiftClaimed({ requestId, giftSats, method, reference }, config) {
+    const lightningPayout = method === 'lightning';
+    fire(
+        `🎉 <b>Gift claimed</b> — ${esc(giftSats)} sats · ${lightningPayout ? '⚡ Lightning' : '⛓ On-chain'}\n\n` +
+        (lightningPayout
+            ? `Paid to the recipient, payment <code>${esc(String(reference || '').slice(3, 19))}…</code>. The message is being published.\n`
+            : 'The message and the gift go out in one transaction.\n') +
+        `Order <code>${esc(shortId(requestId))}</code>`,
+        config
+    );
+}
+
+/** A giver took their gift back. */
+function notifyGiftReturned({ requestId, giftSats, reference, destination }, config) {
+    const overLightning = String(reference || '').startsWith('ln:');
+    fire(
+        `↩️ <b>Gift taken back</b>${overLightning ? ' ⚡' : ''} — ${esc(giftSats)} sats\n\n` +
+        `To: <code>${esc(truncate(destination, 80))}</code>\n` +
+        (overLightning
+            ? `Over Lightning, payment <code>${esc(String(reference).slice(3, 19))}…</code>\n`
+            : `https://mempool.space/tx/${esc(reference)}\n`) +
+        `Order <code>${esc(shortId(requestId))}</code>`,
+        config
+    );
+}
+
+/** A gift payout or return whose outcome only a human can settle. */
+function notifyGiftNeedsOperator({ requestId, giftSats, what, reason }, config) {
+    fire(
+        `⚠️ <b>Gift needs you</b> — ${esc(giftSats)} sats\n\n` +
+        `${esc(what)}\n${esc(truncate(reason, 300))}\n\n` +
+        `Order <code>${esc(shortId(requestId))}</code>`,
+        config
+    );
+}
+
 function notifyDelivered({ requestId, message, payloadKind, opReturnTxId, paymentMethod }, config) {
     fire(
         `✅ <b>Published to the blockchain</b> · ${methodLabel(paymentMethod)}\n\n` +
@@ -469,6 +506,9 @@ function notifyLightningRefundStuck({ requestId, amount, address, reason }, conf
 module.exports = {
     notifyGiftOrder,
     notifyGiftHeld,
+    notifyGiftClaimed,
+    notifyGiftReturned,
+    notifyGiftNeedsOperator,
     send,
     sendPhoto,
     buildMultipart,

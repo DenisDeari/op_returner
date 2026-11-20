@@ -14,6 +14,7 @@ const notifier = require('./notifier');
 const events = require('./request_events');
 const lightning = require('./lightning');
 const { isNoRefundReason } = require('./failure_reasons');
+const gifts = require('./gifts');
 
 /**
  * Attempts to fulfill a request by creating and broadcasting an OP_RETURN transaction.
@@ -139,7 +140,12 @@ async function fulfillRequest(request, db, rootNode, config, options = {}) {
         // isNoRefundReason also covers a Lightning order whose treasury transaction may
         // already be on chain (treasury_tx_unresolved).
         const refundable = !NO_REFUND_FAILURES.has(result.reason) && !isNoRefundReason(result.reason);
-        if (terminal && autoRefund && refundable) {
+        // NEVER for a Christmas gift. A gift that reaches this function has been claimed;
+        // if its transaction cannot be published the money must not go to "the payer" —
+        // that is the address the giver happened to pay from, often an exchange's, and
+        // the gift may already have been paid to its recipient over Lightning. It stays
+        // failed, it is reported, and a human decides (refund.js refuses it as well).
+        if (terminal && autoRefund && refundable && !gifts.isGiftRow(request)) {
             // Re-read so the refund sees the status we just wrote.
             const fresh = await dbGet(db, 'SELECT * FROM requests WHERE id = ?', [requestId]);
             if (fresh) {

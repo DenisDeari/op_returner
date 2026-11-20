@@ -3,7 +3,9 @@ const express = require('express');
 const axios = require('axios');
 const { dbGet, dbAll, dbRun } = require('../db_utils');
 const { deleteRequest, fulfillRequest } = require('../request_service');
-const { attemptRefund, OPERATOR_REFUNDABLE_STATUSES } = require('../refund');
+const { attemptRefund, OPERATOR_REFUNDABLE_STATUSES, GIFT_REFUNDABLE_STATUSES } = require('../refund');
+const gifts = require('../gifts');
+const giftClaims = require('../gift_claims');
 const { computeAlerts } = require('../alerts');
 const { requireAdmin } = require('./auth');
 const eventLog = require('../event_log');
@@ -280,8 +282,16 @@ function createAdminRouter(db, rootNode, config) {
             // giver's message on-chain before anyone claimed it and send the gift itself
             // to the service's own change address. There is no override: it is published
             // when its recipient claims it, and by nothing else.
-            if (request.status === 'gift_held') {
-                return res.status(409).json({ error: 'This is a held gift. It is published when its recipient claims it, and cannot be fulfilled by hand.' });
+            //
+            // The same goes for the other statuses only a gift has: a payout or a return
+            // in flight, or one whose outcome is unknown. Those are settled with the gift
+            // endpoints below, never by publishing.
+            if (gifts.isGiftOnlyStatus(request.status)) {
+                return res.status(409).json({
+                    error: request.status === 'gift_held'
+                        ? 'This is a held gift. It is published when its recipient claims it, and cannot be fulfilled by hand.'
+                        : `This gift is in "${request.status}". Settle it with the gift actions, not by fulfilling it.`,
+                });
             }
 
             // An archived row is one the customer cancelled, or one abandoned unpaid for a
@@ -319,7 +329,8 @@ function createAdminRouter(db, rootNode, config) {
                 db,
                 `UPDATE requests SET status = 'processing_op_return', lastAttemptAt = ?
                  WHERE id = ? AND opReturnTxId IS NULL AND refundTxId IS NULL
-                   AND status NOT IN ('refund_processing', 'refunded', 'gift_held')`,
+                   AND status NOT IN ('refund_processing', 'refunded')
+                   AND substr(status, 1, 5) != 'gift_'`,
                 [new Date().toISOString(), requestId]
             );
             if (claim.changes === 0) {
@@ -497,8 +508,19 @@ function createAdminRouter(db, rootNode, config) {
             // where it goes back to: the giver takes it back themselves, to an address
             // they choose. Refused before anything is written — the Lightning branch
             // below would otherwise store a refund address on a row that has no refund.
-            if (request.status === 'gift_held') {
-                return res.status(409).json({ error: 'This is a held gift. It is returned when its giver takes it back, and cannot be refunded by hand.' });
+            //
+            // Likewise for every other gift-only status, and for a gift that has been
+            // claimed: refund.js refuses those itself (gift_not_refundable_…), and this
+            // answers first so nothing is written on the way to that refusal.
+            if (gifts.isGiftOnlyStatus(request.status)) {
+                return res.status(409).json({
+                    error: request.status === 'gift_held'
+                        ? 'This is a held gift. It is returned when its giver takes it back, and cannot be refunded by hand.'
+                        : `This gift is in "${request.status}". Settle it with the gift actions, not by refunding it.`,
+                });
+            }
+            if (gifts.isGiftRow(request) && !GIFT_REFUNDABLE_STATUSES.includes(request.status)) {
+                return res.status(409).json({ error: 'This gift has been claimed. It cannot be refunded to its payer; release it or settle it with the gift actions.' });
             }
 
             // The last attempt to pay this refund may have gone through: phoenixd could
@@ -545,6 +567,51 @@ function createAdminRouter(db, rootNode, config) {
         } catch (error) {
             console.error(`Manual refund failed for ${requestId}:`, error);
             res.status(500).json({ error: 'An error occurred during the refund.' });
+        }
+    });
+
+    // --- Christmas gifts: the operator's way out of the states nothing automatic leaves ---
+    //
+    // A Lightning payout or a return whose outcome phoenixd (or the network) could not
+    // report is never retried and never reverted by itself — either could pay a gift
+    // twice. The operator looks, and says which it was. See gift_claims.js.
+    const giftAnswer = (res, result) => {
+        if (result.ok) {
+            const { ok, ...body } = result;
+            return res.status(200).json({ success: true, ...body });
+        }
+        const body = { error: result.error, code: result.code };
+        if (result.needsConfirmation) body.needsConfirmation = result.needsConfirmation;
+        return res.status(result.status || 400).json(body);
+    };
+
+    /** POST /api/admin/gifts/:requestId/resolve-payout  { outcome: 'paid'|'not_paid', paymentHash? } */
+    router.post('/gifts/:requestId/resolve-payout', protect, async (req, res) => {
+        try {
+            giftAnswer(res, await giftClaims.resolvePayout(db, rootNode, config, req.params.requestId, req.body || {}));
+        } catch (error) {
+            console.error(`Gift payout resolution failed for ${req.params.requestId}:`, error);
+            res.status(500).json({ error: 'Could not settle the payout.' });
+        }
+    });
+
+    /** POST /api/admin/gifts/:requestId/resolve-return  { outcome: 'returned'|'not_returned', reference?, force? } */
+    router.post('/gifts/:requestId/resolve-return', protect, async (req, res) => {
+        try {
+            giftAnswer(res, await giftClaims.resolveReturn(db, config, req.params.requestId, req.body || {}));
+        } catch (error) {
+            console.error(`Gift return resolution failed for ${req.params.requestId}:`, error);
+            res.status(500).json({ error: 'Could not settle the return.' });
+        }
+    });
+
+    /** POST /api/admin/gifts/:requestId/release — a failed on-chain claim goes back on hold. */
+    router.post('/gifts/:requestId/release', protect, async (req, res) => {
+        try {
+            giftAnswer(res, await giftClaims.releaseFailedClaim(db, req.params.requestId));
+        } catch (error) {
+            console.error(`Gift release failed for ${req.params.requestId}:`, error);
+            res.status(500).json({ error: 'Could not release the gift.' });
         }
     });
 

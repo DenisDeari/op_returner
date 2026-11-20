@@ -186,9 +186,24 @@ function initializeDatabase(onReady) {
     // be SOLD (the intake insert fails and nothing is quoted), but whether a paid gift is
     // held is decided by `requests.giftId`, which arrives with the column migrations above.
     db.run(schema.CREATE_GIFTS_SQL, (err) => {
-        if (err) console.error("Error creating gifts table:", err.message);
-        else console.log("Table 'gifts' created or already exists.");
-        markStepDone('gifts');
+        if (err) {
+            console.error("Error creating gifts table:", err.message);
+            return markStepDone('gifts');
+        }
+        console.log("Table 'gifts' created or already exists.");
+        // Its additive columns, the same way the requests ones are applied. markStepDone
+        // on every path: onReady is the only caller of app.listen.
+        const migrations = schema.GIFT_COLUMN_MIGRATIONS;
+        let remaining = migrations.length;
+        if (remaining === 0) return markStepDone('gifts');
+        for (const migration of migrations) {
+            db.run(`ALTER TABLE gifts ${migration}`, (migrationErr) => {
+                if (migrationErr && !migrationErr.message.includes('duplicate column name')) {
+                    console.error(`Error applying gifts migration "${migration}":`, migrationErr.message);
+                }
+                if (--remaining === 0) markStepDone('gifts');
+            });
+        }
     });
 }
 

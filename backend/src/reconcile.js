@@ -25,6 +25,7 @@ const STUCK_LOCK_MS = 30 * 60 * 1000;
 // lightning.js, which cannot require this module without a cycle.
 const { isPermanentReason, isNoRefundReason } = require('./failure_reasons');
 const lightning = require('./lightning');
+const giftClaims = require('./gift_claims');
 
 async function unstickAbandonedLocks(db) {
     const cutoff = new Date(Date.now() - STUCK_LOCK_MS).toISOString();
@@ -86,7 +87,13 @@ async function unstickAbandonedLocks(db) {
         console.warn(`[Reconcile] ${lightningRefunds.changes} Lightning refund(s) were interrupted mid-payment. Marked for manual review.`);
     }
 
-    return fulfilment.changes + refunds.changes + lightningRefunds.changes;
+    // Christmas gifts have two locks of their own — a Lightning payout to the recipient
+    // and a return to the giver. NEITHER is released back to 'gift_held', not even an
+    // on-chain return: a held gift can be claimed over Lightning, so a return that did go
+    // out while we died would be followed by a second payment. Both go to a human.
+    const giftLocks = await giftClaims.releaseAbandonedLocks(db, cutoff);
+
+    return fulfilment.changes + refunds.changes + lightningRefunds.changes + giftLocks;
 }
 
 /**
@@ -219,6 +226,10 @@ async function retryFailedRequests(db, rootNode, config) {
  * money back: refusing to publish a withdrawn message must not turn into quietly keeping
  * the payment for it.
  */
+//
+// `giftId IS NULL`: a Christmas gift is never refunded by this pass. A gift here has been
+// claimed and failed to publish; its money does not belong at the address it was paid
+// from (see request_service.js and refund.js, which refuse it too).
 async function refundStrandedRequests(db, rootNode, config) {
     const maxAttempts = config.MAX_FULFILL_ATTEMPTS || 3;
 
@@ -230,7 +241,8 @@ async function refundStrandedRequests(db, rootNode, config) {
            AND opReturnTxId IS NULL
            AND refundTxId IS NULL
            AND refundAddress IS NOT NULL
-           AND paymentTxId IS NOT NULL`,
+           AND paymentTxId IS NOT NULL
+           AND giftId IS NULL`,
         []
     );
 
