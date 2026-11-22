@@ -38,6 +38,7 @@
       t_returned:'Du hast das Geschenk zurückgeholt',l_returned:'Der Code auf der Karte funktioniert nicht mehr.',
       t_cancel:'Diese Bestellung wurde storniert',l_cancel:'',t_attn:'Diese Bestellung braucht unsere Hilfe',l_attn:'Bitte melde dich bei uns.',t_proc:'Wird verarbeitet',l_proc:'',
       t_gone:'Bestellung nicht gefunden',l_gone:'Öffne bitte den Link, den du nach der Bestellung bekommen hast.',
+      t_cardback:'Kartenzahlung eingegangen',l_cardback:'Öffne bitte deinen gespeicherten Bestell-Link, um deine Bestellung zu sehen. (In diesem Browser war der Link noch nicht gespeichert.)',
       link:'Dein Bestell-Link',link_h:'Bewahre diesen Link gut auf. Nur damit kannst du die Bestellung ansehen, das Geschenk sperren oder zurückholen. Wir verschicken keine E-Mails.',copy:'Kopieren',copied:'Kopiert',
       pay:'Bitcoin bezahlen',pay_for:'Geschenk',reserve:'Gebührenreserve',card:'Karte',postage:'Versand',total:'Zu zahlen',addr:'Adresse',inv:'Lightning-Rechnung',
       inv_exp:'Diese Rechnung ist abgelaufen. Bitte bestell die Karte neu.',got:'Angekommen',of:'von',
@@ -63,6 +64,7 @@
       t_returned:'You took the gift back',l_returned:'The code on the card no longer works.',
       t_cancel:'This order was cancelled',l_cancel:'',t_attn:'This order needs our help',l_attn:'Please get in touch.',t_proc:'Processing',l_proc:'',
       t_gone:'Order not found',l_gone:'Please open the link you were given after ordering.',
+      t_cardback:'Card payment received',l_cardback:'Please open your saved order link to see your order. (This browser did not have the link stored yet.)',
       link:'Your order link',link_h:'Keep this link safe. It is the only way to see the order, lock the gift or take it back. We send no e-mails.',copy:'Copy',copied:'Copied',
       pay:'Pay the bitcoin',pay_for:'Gift',reserve:'Fee reserve',card:'Card',postage:'Postage',total:'To pay',addr:'Address',inv:'Lightning invoice',
       inv_exp:'This invoice has expired. Please order the card again.',got:'Arrived',of:'of',
@@ -98,6 +100,7 @@
     document.documentElement.lang=S.lang;
     Array.prototype.forEach.call(document.querySelectorAll('.lang button'),function(b){b.setAttribute('aria-pressed',b.getAttribute('data-set')===S.lang)});
     app.textContent='';
+    if(!OK&&S.cardBack){app.appendChild(el('h1',{text:t.t_cardback}));app.appendChild(el('p',{class:'lead',text:t.l_cardback}));return}
     if(S.gone||!OK){app.appendChild(el('h1',{text:t.t_gone}));app.appendChild(el('p',{class:'lead',text:t.l_gone}));return}
     if(!o){app.appendChild(el('p',{class:'lead',text:t.busy}));return}
     var key=HEAD[o.state]||'proc', lead=t['l_'+key];
