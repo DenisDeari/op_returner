@@ -115,10 +115,21 @@ function buildTokens(row, baseUrl) {
     // An image message previews as itself; everything else falls back to the brand card.
     const ogImage = isImage ? `${baseUrl}/api/wall/payload/${txid}` : `${baseUrl}/og.png`;
 
-    const blockRow = Number.isFinite(row.opReturnBlockHeight) && row.opReturnBlockHeight
-        ? `<dt>Block</dt><dd><a href="https://mempool.space/block/${escapeHtml(String(row.opReturnBlockHeight))}"`
-            + ` target="_blank" rel="noopener nofollow">${escapeHtml(Number(row.opReturnBlockHeight).toLocaleString('en-GB'))}</a></dd>`
+    const blockHeight = Number.isFinite(Number(row.opReturnBlockHeight)) && Number(row.opReturnBlockHeight) > 0
+        ? Math.floor(Number(row.opReturnBlockHeight))
+        : null;
+    const blockRow = blockHeight
+        ? `<dt>Block</dt><dd><a href="https://mempool.space/block/${escapeHtml(String(blockHeight))}"`
+            + ` target="_blank" rel="noopener nofollow">${escapeHtml(blockHeight.toLocaleString('en-US'))}</a>`
+            + ` <span class="depth-badge" id="block-depth" hidden></span></dd>`
         : '';
+    const blockBadge = blockHeight
+        ? `<span class="plaque-badge">Block #${escapeHtml(blockHeight.toLocaleString('en-US'))}</span>`
+        : `<span class="plaque-badge">Bitcoin OP_RETURN</span>`;
+    const txShort = txid.length >= 16 ? `${txid.slice(0, 8)}…${txid.slice(-8)}` : txid;
+    const plaqueClass = isImage
+        ? ' is-image'
+        : (text.trim().length > 0 && text.trim().length <= 140 ? ' is-short' : '');
 
     return {
         TITLE: `${headline} — SatWire`,
@@ -130,7 +141,12 @@ function buildTokens(row, baseUrl) {
         OG_IMAGE: ogImage,
         BODY: body,
         BLOCK_ROW: blockRow,
+        BLOCK_BADGE: blockBadge,
+        BLOCK_HEIGHT: blockHeight ? String(blockHeight) : '',
+        PLAQUE_CLASS: plaqueClass,
+        PAYLOAD_KIND: isImage ? String(row.payloadKind) : 'text/plain',
         TXID: txid,
+        TXID_SHORT: txShort,
         PUBLISHED_ISO: when.attr,
         PUBLISHED_TEXT: when.text,
     };
@@ -139,14 +155,14 @@ function buildTokens(row, baseUrl) {
 /**
  * Fills the template.
  *
- * BODY and BLOCK_ROW are already-built markup, escaped when they were built; every other
- * token is escaped here. An unknown token is left in the template untouched rather than
- * blanked, so the `{{TOKEN}}` in the template's own comment survives and a typo in a token
- * name is visible instead of silent.
+ * BODY, BLOCK_ROW and BLOCK_BADGE are already-built markup, escaped when they were built;
+ * every other token is escaped here. An unknown token is left in the template untouched rather
+ * than blanked, so the `{{TOKEN}}` in the template's own comment survives and a typo in a
+ * token name is visible instead of silent.
  */
 function renderMessagePage(templateHtml, row, baseUrl) {
     const tokens = buildTokens(row, baseUrl);
-    const raw = new Set(['BODY', 'BLOCK_ROW']);
+    const raw = new Set(['BODY', 'BLOCK_ROW', 'BLOCK_BADGE']);
 
     return String(templateHtml || '').replace(/\{\{([A-Z_]+)\}\}/g, (match, name) => {
         if (!Object.prototype.hasOwnProperty.call(tokens, name)) return match;
@@ -168,7 +184,7 @@ function renderNotFound() {
 <title>Message not found — SatWire</title>
 <meta name="robots" content="noindex, follow">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="stylesheet" href="/css/styles.css?v=15">
+<link rel="stylesheet" href="/css/styles.css?v=20">
 </head><body><div class="wrap">
 <section class="sec info" style="margin-top:80px">
 <div class="sec-head"><h2>Nothing to show here</h2></div>

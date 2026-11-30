@@ -15,6 +15,7 @@ const httpHygiene = require('../http_hygiene');
 const counters = require('../counters');
 const lightning = require('../lightning');
 const gifts = require('../gifts');
+const { getPrice } = require('../wallet_scan');
 
 /**
  * Validates the economic parameters of a request BEFORE a payment address is issued.
@@ -258,6 +259,59 @@ function createApiRouter(db, rootNode, config, requestQueue) {
             console.error('Error fetching payload limits:', error.message);
             res.status(500).json({ error: 'Internal server error' });
         }
+    });
+
+    // Public BTC reference price for displaying an approximate fiat figure beside sat quotes.
+    // Reuses wallet_scan's 5-minute cached lookup; kept off /config/limits so a slow price
+    // source can never delay composer initialization or Lightning availability.
+    router.get('/price', async (req, res) => {
+        try {
+            const price = await getPrice();
+            res.set('Cache-Control', 'public, max-age=300');
+            res.json({
+                usd: Number.isFinite(price?.usd) ? price.usd : null,
+                eur: Number.isFinite(price?.eur) ? price.eur : null,
+            });
+        } catch {
+            res.json({ usd: null, eur: null });
+        }
+    });
+
+    // Current Bitcoin chain tip height for showing live Proof-of-Work confirmation depth on
+    // /m/<txid> keepsake pages. Esplora-only (never touches BlockCypher), 60-second cache,
+    // coalesced in-flight, and fails gracefully to { height: null }.
+    let tipCache = null;
+    let tipInFlight = null;
+    async function fetchTipHeight() {
+        const TTL = 60 * 1000;
+        if (tipCache && Date.now() - tipCache.at < TTL) return tipCache.height;
+        if (tipInFlight) return tipInFlight;
+
+        tipInFlight = (async () => {
+            for (const url of [
+                'https://mempool.space/api/blocks/tip/height',
+                'https://blockstream.info/api/blocks/tip/height',
+            ]) {
+                try {
+                    const r = await axios.get(url, { timeout: 5000, responseType: 'text' });
+                    const n = Number.parseInt(String(r.data).trim(), 10);
+                    if (Number.isInteger(n) && n > 0) {
+                        tipCache = { at: Date.now(), height: n };
+                        return n;
+                    }
+                } catch { /* try next host */ }
+            }
+            return tipCache ? tipCache.height : null;
+        })().finally(() => {
+            tipInFlight = null;
+        });
+        return tipInFlight;
+    }
+
+    router.get('/tip-height', async (req, res) => {
+        const height = await fetchTipHeight();
+        res.set('Cache-Control', 'public, max-age=60');
+        res.json({ height });
     });
 
     /**

@@ -46,7 +46,7 @@
     <meta name="twitter:description" content="Publish a message or a picture permanently in a Bitcoin OP_RETURN output. Pay with Lightning or on-chain. No account, no signup. From about 3,250 sats.">
     <meta name="twitter:image" content="https://satwire.io/og.png">
 
-    <link rel="stylesheet" href="css/styles.css?v=18">
+    <link rel="stylesheet" href="css/styles.css?v=20">
 
     <!-- No rich result will come of this: Google wants a rating for that, and inventing one
          would be a lie. It is here so an answer engine can state what this is without
@@ -121,7 +121,13 @@
     </noscript>
 
     <!-- ============================ Compose ============================== -->
-    <section class="compose">
+    <section class="compose" id="compose">
+        <div class="drop-overlay" id="drop-overlay" hidden>
+            <div class="drop-inner">
+                <strong>Drop to compose</strong>
+                <span>An image publishes on-chain &middot; any other file is SHA-256 hashed locally</span>
+            </div>
+        </div>
         <div class="msg-wrap">
             <textarea id="msg" placeholder="Say it once, and let it outlive you&hellip;" aria-label="Your message"></textarea>
         </div>
@@ -146,6 +152,18 @@
                 + Send sats too
             </button>
 
+            <!-- Local SHA-256 proof-of-existence stamper: computes the digest inside Web Crypto
+                 without ever uploading the file. Hidden if SubtleCrypto is unavailable. -->
+            <input type="file" id="hash-file" hidden>
+            <button class="msg-img" id="hash-btn" type="button" hidden
+                    aria-label="Timestamp a file (SHA-256)" title="Timestamp any file (SHA-256 hash computed locally — never uploaded)">
+                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M5 2.5h6.5L15.5 6.5v11h-10.5v-15Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M11.5 2.5v4h4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M7.5 11.5 9.2 13.2 12.8 9.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </button>
+
             <!-- The file input is the real control; the button just clicks it. A bare
                  <input type=file> cannot be styled and would sit in the composer looking
                  like a form from 2003. `accept` is a filter for the picker, never a
@@ -164,6 +182,19 @@
                           stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
             </button>
+        </div>
+
+        <div class="hash-banner" id="hash-banner" hidden>
+            <span id="hash-banner-text"></span>
+        </div>
+
+        <!-- Live OP_RETURN X-ray strip: stays hidden while the composer is empty so the
+             default canvas remains calm, then reveals the exact script hex and block-space
+             footprint as you type. -->
+        <div class="hex-xray" id="hex-xray" hidden>
+            <span class="xray-tag">OP_RETURN</span>
+            <code class="xray-hex" id="xray-hex"></code>
+            <span class="xray-vb" id="xray-vb"></span>
         </div>
 
         <!-- Shown only once an image is chosen. -->
@@ -190,12 +221,19 @@
                      number, and the one the customer is looking at could disagree with the
                      one that is actually driving the encode. -->
                 <div id="img-budget-home">
-                    <label class="imgbox-budget" id="img-budget-row">
-                        <span>Budget</span>
-                        <input type="range" id="img-budget" min="4000" max="25000" step="500" value="8000"
-                               aria-label="How many sats to spend on this image">
-                        <b id="img-budget-n">8,000</b><span>sats</span>
-                    </label>
+                    <div id="img-budget-row">
+                        <label class="imgbox-budget">
+                            <span>Budget</span>
+                            <input type="range" id="img-budget" min="4000" max="25000" step="500" value="8000"
+                                   aria-label="How many sats to spend on this image">
+                            <b id="img-budget-n">8,000</b><span>sats</span>
+                        </label>
+                        <div class="img-presets" id="img-presets" role="group" aria-label="Image size presets">
+                            <button type="button" class="preset-btn" data-budget="6000">Stamp</button>
+                            <button type="button" class="preset-btn" data-budget="12000">Balanced</button>
+                            <button type="button" class="preset-btn" data-budget="24000">Crisp</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="note" id="img-note">Bigger budget, bigger picture.</div>
             </div>
@@ -267,6 +305,7 @@
                 <div class="total-row">
                     <strong id="total-n">2,242</strong>
                     <span>sats</span>
+                    <span class="fiat" id="total-fiat" hidden></span>
                     <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </div>
                 <div class="breakdown" id="breakdown"><div>
@@ -298,14 +337,22 @@
     <section class="sec" id="wall-sec">
         <div class="sec-head">
             <h2>On the wire</h2>
-            <!-- New is the server's order. Top is the same page re-sorted in the browser by
-                 upvotes, so there is still one query, one cache and one ETag. Hidden until
-                 app.js runs: without it there is nothing to sort with. -->
-            <div class="seg" id="wall-sort" role="radiogroup" aria-label="Sort the wall" hidden>
-                <button type="button" role="radio" data-sort="new" aria-checked="true">New</button>
-                <button type="button" role="radio" data-sort="top" aria-checked="false">Top</button>
+            <div class="wall-controls">
+                <!-- Revealed only when the wall actually contains images, so an empty filter
+                     never sits idle on a text-only wall. -->
+                <div class="seg" id="wall-filter" role="radiogroup" aria-label="Filter wall content" hidden>
+                    <button type="button" role="radio" data-filter="all" aria-checked="true">All</button>
+                    <button type="button" role="radio" data-filter="images" aria-checked="false">Images</button>
+                </div>
+                <!-- New is the server's order. Top is the same page re-sorted in the browser by
+                     upvotes, so there is still one query, one cache and one ETag. Hidden until
+                     app.js runs: without it there is nothing to sort with. -->
+                <div class="seg" id="wall-sort" role="radiogroup" aria-label="Sort the wall" hidden>
+                    <button type="button" role="radio" data-sort="new" aria-checked="true">New</button>
+                    <button type="button" role="radio" data-sort="top" aria-checked="false">Top</button>
+                </div>
+                <span class="meta" id="wall-n"></span>
             </div>
-            <span class="meta" id="wall-n"></span>
         </div>
         <div class="wall" id="wall"></div>
         <!-- The wall is fully server-rendered for crawlers; app.js folds it to the first few
@@ -319,127 +366,162 @@
          on it, none of which were "blockchain", "OP_RETURN" or "on-chain". Every number
          below is real: the limits come from /api/config/limits and the picture sizes were
          measured on an actual photo at the cheapest fee rate. -->
-    <section class="sec info">
-        <div class="sec-head"><h2>What SatWire does</h2></div>
-        <p>
-            SatWire writes your message into the Bitcoin blockchain itself. Not a link to it,
-            not a hash of it — the text, in an <a href="/what-is-op-return"><code>OP_RETURN</code></a>
-            output of a real Bitcoin transaction, where it stays as long as Bitcoin does. You get the transaction id and
-            can check it in any block explorer.
-        </p>
-        <p>
-            There is no account and no signup. You type a message, we quote a price, you pay
-            &mdash; a <strong>Lightning</strong> invoice, or a one-off Bitcoin address &mdash; and
-            the transaction is broadcast. You can publish a
-            <strong>picture</strong> the same way: it is resized and re-encoded to WebP in your
-            own browser, so the original file never leaves your device and its GPS data never
-            goes anywhere. The bytes that reach the chain are a complete, valid image file —
-            anyone can pull them out of the transaction and open them, with no tool of ours.
-        </p>
+    <section class="sec info info-grid">
+        <div class="info-row">
+            <div class="info-head"><h2>What SatWire does</h2></div>
+            <div class="info-body">
+                <p>
+                    SatWire writes your message into the Bitcoin blockchain itself. Not a link to it,
+                    not a hash of it — the text, in an <a href="/what-is-op-return"><code>OP_RETURN</code></a>
+                    output of a real Bitcoin transaction, where it stays as long as Bitcoin does. You get the transaction id and
+                    can check it in any block explorer.
+                </p>
+                <p>
+                    There is no account and no signup. You type a message, we quote a price, you pay
+                    &mdash; a <strong>Lightning</strong> invoice, or a one-off Bitcoin address &mdash; and
+                    the transaction is broadcast. You can publish a
+                    <strong>picture</strong> the same way: it is resized and re-encoded to WebP in your
+                    own browser, so the original file never leaves your device and its GPS data never
+                    goes anywhere. The bytes that reach the chain are a complete, valid image file —
+                    anyone can pull them out of the transaction and open them, with no tool of ours.
+                </p>
 
-        <!-- Der Verweis steht hier und nicht weiter unten: wer den Begriff nicht kennt,
-             braucht ihn genau an der Stelle, an der er zum ersten Mal fällt — nicht drei
-             Abschnitte später. Die Erklärseite trägt das Konzept, diese Seite das Produkt. -->
-        <p class="note">
-            New to this? <a class="cta-link" href="/what-is-op-return">What OP_RETURN is, how many
-            bytes fit, and how the price is worked out &rarr;</a>
-        </p>
+                <!-- Der Verweis steht hier und nicht weiter unten: wer den Begriff nicht kennt,
+                     braucht ihn genau an der Stelle, an der er zum ersten Mal fällt — nicht drei
+                     Abschnitte später. Die Erklärseite trägt das Konzept, diese Seite das Produkt. -->
+                <p class="note">
+                    New to this? <a class="cta-link" href="/what-is-op-return">What OP_RETURN is, how many
+                    bytes fit, and how the price is worked out &rarr;</a>
+                </p>
+            </div>
+        </div>
 
-        <h3>What it costs</h3>
-        <p>
-            Two parts: a flat <strong>3,000-sat service fee</strong>, and the Bitcoin network fee
-            for the transaction. The network fee depends on how big your message is and how fast
-            you want it confirmed — a short line of text costs about 440 sats to publish, a
-            picture costs more because it is bigger.
-        </p>
-        <table class="price">
-            <caption>Roughly, at the cheapest fee rate, service fee included</caption>
-            <thead><tr><th>What you publish</th><th>On-chain size</th><th>Total</th></tr></thead>
-            <tbody>
-                <tr><td>A line of text</td><td>~100 bytes</td><td>~3,440 sats</td></tr>
-                <tr><td>Picture, 160&times;120</td><td>~1,500 bytes</td><td>~6,250 sats</td></tr>
-                <tr><td>Picture, 256&times;192</td><td>~2,840 bytes</td><td>~8,930 sats</td></tr>
-                <tr><td>Picture, 512&times;384</td><td>~7,880 bytes</td><td>~19,000 sats</td></tr>
-                <tr><td>Picture, 1024&times;768</td><td>~20,000 bytes</td><td>~43,250 sats</td></tr>
-            </tbody>
-        </table>
-        <p class="note">
-            The limits are 1,000 bytes for text and 20,000 bytes for a picture. The composer
-            above shows the exact price before you pay anything.
-        </p>
-        <!-- Lightning: the same two parts. It is a few sats dearer than on-chain because it
-             is priced from the treasury builder's own estimate, which carries a 4-vByte
-             safety margin (8 sats at the cheapest rate) — see lightning.js quote. What it
-             saves the customer is the fee their own wallet charges to SEND an on-chain
-             payment, which is not part of our price at all. Keep this paragraph true if
-             either changes. -->
-        <p>
-            <strong>Paying with Lightning</strong> costs the same two parts, a few sats more for
-            the treasury's safety margin, and you skip the on-chain fee your own wallet charges
-            to send a payment. Your message goes out within seconds of paying.
-        </p>
+        <div class="info-row">
+            <div class="info-head"><h3>What it costs</h3></div>
+            <div class="info-body">
+                <p>
+                    Two parts: a flat <strong>3,000-sat service fee</strong>, and the Bitcoin network fee
+                    for the transaction. The network fee depends on how big your message is and how fast
+                    you want it confirmed — a short line of text costs about 440 sats to publish, a
+                    picture costs more because it is bigger.
+                </p>
+                <table class="price">
+                    <caption>Roughly, at the cheapest fee rate, service fee included</caption>
+                    <thead><tr><th>What you publish</th><th>On-chain size</th><th>Total</th></tr></thead>
+                    <tbody>
+                        <tr><td>A line of text</td><td>~100 bytes</td><td data-sats="3440">~3,440 sats</td></tr>
+                        <tr><td>Picture, 160&times;120</td><td>~1,500 bytes</td><td data-sats="6250">~6,250 sats</td></tr>
+                        <tr><td>Picture, 256&times;192</td><td>~2,840 bytes</td><td data-sats="8930">~8,930 sats</td></tr>
+                        <tr><td>Picture, 512&times;384</td><td>~7,880 bytes</td><td data-sats="19000">~19,000 sats</td></tr>
+                        <tr><td>Picture, 1024&times;768</td><td>~20,000 bytes</td><td data-sats="43250">~43,250 sats</td></tr>
+                    </tbody>
+                </table>
+                <p class="note">
+                    The limits are <span id="limit-text">1,000</span> bytes for text and <span id="limit-image">20,000</span> bytes for a picture. The composer
+                    above shows the exact price before you pay anything.
+                </p>
+                <!-- Lightning: the same two parts. It is a few sats dearer than on-chain because it
+                     is priced from the treasury builder's own estimate, which carries a 4-vByte
+                     safety margin (8 sats at the cheapest rate) — see lightning.js quote. What it
+                     saves the customer is the fee their own wallet charges to SEND an on-chain
+                     payment, which is not part of our price at all. Keep this paragraph true if
+                     either changes. -->
+                <p>
+                    <strong>Paying with Lightning</strong> costs the same two parts, a few sats more for
+                    the treasury's safety margin, and you skip the on-chain fee your own wallet charges
+                    to send a payment. Your message goes out within seconds of paying.
+                </p>
+            </div>
+        </div>
 
-        <h3>How it works</h3>
-        <ol class="steps">
-            <li>Write your message, or attach a picture and pick a budget.</li>
-            <li>You get an exact amount, and a Lightning invoice or a Bitcoin address to pay it to.</li>
-            <li>You pay it. Nothing else is required of you.</li>
-            <li>SatWire builds a transaction carrying your bytes and broadcasts it.</li>
-            <li>You get the transaction id, and the message is on the chain forever.</li>
-        </ol>
+        <div class="info-row">
+            <div class="info-head"><h3>How it works</h3></div>
+            <div class="info-body">
+                <div class="flow-strip" aria-hidden="true">
+                    <div class="flow-step">
+                        <span class="flow-num">01</span>
+                        <strong>Encode locally</strong>
+                        <span>Text, WebP image, or SHA-256 hash — stays in your browser until you pay.</span>
+                    </div>
+                    <div class="flow-arrow">&rarr;</div>
+                    <div class="flow-step">
+                        <span class="flow-num">02</span>
+                        <strong>Pay once</strong>
+                        <span>Lightning invoice (instant) or one-off Bitcoin address. No account.</span>
+                    </div>
+                    <div class="flow-arrow">&rarr;</div>
+                    <div class="flow-step">
+                        <span class="flow-num">03</span>
+                        <strong>Etched in Bitcoin</strong>
+                        <span>Broadcast as raw <code>OP_RETURN</code> bytes. Readable by any node forever.</span>
+                    </div>
+                </div>
+                <ol class="steps">
+                    <li>Write your message, or attach a picture and pick a budget.</li>
+                    <li>You get an exact amount, and a Lightning invoice or a Bitcoin address to pay it to.</li>
+                    <li>You pay it. Nothing else is required of you.</li>
+                    <li>SatWire builds a transaction carrying your bytes and broadcasts it.</li>
+                    <li>You get the transaction id, and the message is on the chain forever.</li>
+                </ol>
 
-        <p class="note">
-            Aiming a message at somebody else's address — a wallet, a stash, a counterparty?
-            <a class="cta-link" href="/send-a-message-to-a-bitcoin-address">How that works, and
-            whether they will see it &rarr;</a>
-        </p>
+                <p class="note">
+                    Aiming a message at somebody else's address — a wallet, a stash, a counterparty?
+                    <a class="cta-link" href="/send-a-message-to-a-bitcoin-address">How that works, and
+                    whether they will see it &rarr;</a>
+                </p>
+            </div>
+        </div>
 
-        <h3>Questions</h3>
-        <dl class="faq">
-            <dt>Can anyone read what I publish?</dt>
-            <dd>Yes. The Bitcoin blockchain is public, and so is everything written into it. Do
-                not publish anything you would not put on a billboard.</dd>
+        <div class="info-row">
+            <div class="info-head"><h3>Questions</h3></div>
+            <div class="info-body">
+                <dl class="faq">
+                    <dt>Can anyone read what I publish?</dt>
+                    <dd>Yes. The Bitcoin blockchain is public, and so is everything written into it. Do
+                        not publish anything you would not put on a billboard.</dd>
 
-            <dt>Can I delete it later?</dt>
-            <dd>No. Nobody can — not you, not us. That is the point of it, and the reason to
-                think before you pay. Showing your message on the public wall here is a separate
-                choice, and that one the operator can undo.</dd>
+                    <dt>Can I delete it later?</dt>
+                    <dd>No. Nobody can — not you, not us. That is the point of it, and the reason to
+                        think before you pay. Showing your message on the public wall here is a separate
+                        choice, and that one the operator can undo.</dd>
 
-            <dt>Can I pay with Lightning?</dt>
-            <dd>Yes. Choose Lightning next to the price and you get an invoice instead of an
-                address. Pay it from any Lightning wallet: your message is published within
-                seconds, and you skip the on-chain fee of sending a payment. An invoice is valid
-                for 30 minutes.</dd>
+                    <dt>Can I pay with Lightning?</dt>
+                    <dd>Yes. Choose Lightning next to the price and you get an invoice instead of an
+                        address. Pay it from any Lightning wallet: your message is published within
+                        seconds, and you skip the on-chain fee of sending a payment. An invoice is valid
+                        for 30 minutes.</dd>
 
-            <dt>Do I need an account or a wallet connection?</dt>
-            <dd>Neither. You pay from any wallet &mdash; a Lightning invoice, or a Bitcoin address
-                we show you once.</dd>
+                    <dt>Do I need an account or a wallet connection?</dt>
+                    <dd>Neither. You pay from any wallet &mdash; a Lightning invoice, or a Bitcoin address
+                        we show you once.</dd>
 
-            <dt>How long does it take?</dt>
-            <dd>Over Lightning, the transaction is broadcast within seconds of paying. On-chain,
-                it goes out once your payment has its first confirmation &mdash; about ten
-                minutes on average. How long it then takes to be mined into a block depends on
-                the fee rate you chose.</dd>
+                    <dt>How long does it take?</dt>
+                    <dd>Over Lightning, the transaction is broadcast within seconds of paying. On-chain,
+                        it goes out once your payment has its first confirmation &mdash; about ten
+                        minutes on average. How long it then takes to be mined into a block depends on
+                        the fee rate you chose.</dd>
 
-            <dt>What if it cannot be published?</dt>
-            <dd>An on-chain payment is sent back to the address it came from, automatically. For
-                a Lightning payment, your order asks for a Lightning address and the money goes
-                back there. In the rare case neither works, the operator is alerted and sorts it
-                out by hand.</dd>
+                    <dt>What if it cannot be published?</dt>
+                    <dd>An on-chain payment is sent back to the address it came from, automatically. For
+                        a Lightning payment, your order asks for a Lightning address and the money goes
+                        back there. In the rare case neither works, the operator is alerted and sorts it
+                        out by hand.</dd>
 
-            <dt>Can other software read my picture, or only SatWire?</dt>
-            <dd>Any software. There is no wrapper and no format of our own — the data in the
-                <code>OP_RETURN</code> is the image file itself, so a hex decode is enough.</dd>
-        </dl>
-        <!-- Die Fragen hier sind Kauffragen: Konto, Dauer, was bei einem Fehlschlag
-             passiert. Fragen über OP_RETURN selbst — löschbar, verschlüsselt, ausgabefähig
-             — stehen auf der Erklärseite, damit nicht zwei Seiten um dieselben Suchbegriffe
-             konkurrieren. -->
-        <p class="note">
-            Questions about <code>OP_RETURN</code> itself — how many bytes fit, whether it can be
-            deleted, whether it is encrypted:
-            <a class="cta-link" href="/what-is-op-return">read the explainer &rarr;</a>
-        </p>
+                    <dt>Can other software read my picture, or only SatWire?</dt>
+                    <dd>Any software. There is no wrapper and no format of our own — the data in the
+                        <code>OP_RETURN</code> is the image file itself, so a hex decode is enough.</dd>
+                </dl>
+                <!-- Die Fragen hier sind Kauffragen: Konto, Dauer, was bei einem Fehlschlag
+                     passiert. Fragen über OP_RETURN selbst — löschbar, verschlüsselt, ausgabefähig
+                     — stehen auf der Erklärseite, damit nicht zwei Seiten um dieselben Suchbegriffe
+                     konkurrieren. -->
+                <p class="note">
+                    Questions about <code>OP_RETURN</code> itself — how many bytes fit, whether it can be
+                    deleted, whether it is encrypted:
+                    <a class="cta-link" href="/what-is-op-return">read the explainer &rarr;</a>
+                </p>
+            </div>
+        </div>
     </section>
 
     <!-- ============================ API ================================== -->
@@ -508,7 +590,7 @@
      thumb away. It holds no state: the total is copied from recalc(), and the button clicks
      the real #go, so there is still exactly one way an order is placed. -->
 <div class="dock" id="dock" hidden>
-    <div class="dock-total"><strong id="dock-n">0</strong> <span>sats</span></div>
+    <div class="dock-total"><strong id="dock-n">0</strong> <span>sats</span> <span class="dock-fiat" id="dock-fiat" hidden></span></div>
     <button class="btn-go" id="dock-go" type="button">Broadcast
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
@@ -521,10 +603,14 @@
 <div class="imgview" id="imgview" hidden role="dialog" aria-modal="true" aria-label="Image preview">
     <div class="imgview-box">
         <button class="modal-x" id="imgview-x" type="button" aria-label="Close">&times;</button>
-        <div class="imgview-stage"><img id="imgview-img" alt="Your image at the size it will be published"></div>
+        <div class="imgview-stage">
+            <img id="imgview-img" alt="Your image at the size it will be published">
+            <span class="imgview-mode" id="imgview-mode">On-chain</span>
+        </div>
         <div class="imgview-head">
             <strong id="imgview-dims">—</strong>
             <span class="note" id="imgview-size">—</span>
+            <button class="btn-s" id="imgview-compare" type="button" hidden>Hold to compare</button>
         </div>
         <div class="imgview-slot" id="imgview-slot"></div>
         <div class="note" id="imgview-note"></div>
@@ -538,6 +624,7 @@
         <div class="modal-kind" id="modal-kind">Bitcoin address</div>
         <div class="qr" id="qr-box"><img id="qr-img" alt="Payment QR code"></div>
         <div class="amt-big"><span id="modal-amount">0</span><span>sats</span></div>
+        <div class="amt-fiat" id="modal-fiat" hidden></div>
         <div class="addr">
             <code id="modal-address"></code>
             <button class="btn-s" id="copy-btn" type="button">Copy</button>
@@ -547,6 +634,6 @@
     </div>
 </div>
 
-<script src="js/app.js?v=19"></script>
+<script src="js/app.js?v=21"></script>
 </body>
 </html>

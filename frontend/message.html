@@ -32,7 +32,7 @@
     <meta name="twitter:description" content="{{DESCRIPTION}}">
     <meta name="twitter:image" content="{{OG_IMAGE}}">
 
-    <link rel="stylesheet" href="/css/styles.css?v=16">
+    <link rel="stylesheet" href="/css/styles.css?v=20">
 </head>
 <body>
 
@@ -57,13 +57,52 @@
         </div>
     </header>
 
-    <section class="sec single">
-        <div class="sec-head">
-            <h2>Published on the Bitcoin blockchain</h2>
-            <span class="meta"><time datetime="{{PUBLISHED_ISO}}">{{PUBLISHED_TEXT}}</time></span>
+    <section class="sec single"
+             id="plaque-root"
+             data-txid="{{TXID}}"
+             data-block="{{BLOCK_HEIGHT}}"
+             data-date="{{PUBLISHED_TEXT}}"
+             data-kind="{{PAYLOAD_KIND}}">
+
+        <div class="plaque{{PLAQUE_CLASS}}">
+            <div class="plaque-top">
+                {{BLOCK_BADGE}}
+                <time class="plaque-date" datetime="{{PUBLISHED_ISO}}">{{PUBLISHED_TEXT}}</time>
+            </div>
+
+            <article class="plaque-body" id="plaque-body">{{BODY}}</article>
+
+            <div class="plaque-foot">
+                <span class="plaque-tx">tx {{TXID_SHORT}}</span>
+                <span class="plaque-depth" id="plaque-depth" hidden></span>
+                <span class="plaque-mark">satwire.io</span>
+            </div>
         </div>
 
-        <article class="single-msg">{{BODY}}</article>
+        <div class="plaque-actions">
+            <button class="btn-s" id="share-copy" type="button">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.4"/>
+                    <path d="M10.5 5.5V3.9A1.4 1.4 0 0 0 9.1 2.5H3.9A1.4 1.4 0 0 0 2.5 3.9v5.2a1.4 1.4 0 0 0 1.4 1.4h1.6" stroke="currentColor" stroke-width="1.4"/>
+                </svg>
+                <span>Copy link</span>
+            </button>
+            <button class="btn-s" id="card-download" type="button">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M8 2.5v7.5m0 0-3-3m3 3 3-3M2.5 12.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Download card (PNG)</span>
+            </button>
+            <button class="btn-s" id="card-print" type="button">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M4.5 5.5V2.5h7v3M4.5 11.5H3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-1.5M4.5 9.5h7v4h-7v-4Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+                </svg>
+                <span>Print certificate</span>
+            </button>
+            <a class="btn-s" href="https://mempool.space/tx/{{TXID}}" target="_blank" rel="noopener nofollow">
+                Verify on mempool ↗
+            </a>
+        </div>
 
         <dl class="single-meta">
             <dt>Transaction</dt>
@@ -72,6 +111,24 @@
             <dt>Published</dt>
             <dd><time datetime="{{PUBLISHED_ISO}}">{{PUBLISHED_TEXT}}</time></dd>
         </dl>
+
+        <details class="hex-verify" id="hex-verify" hidden>
+            <summary>
+                <span>Verify raw <code>OP_RETURN</code> script</span>
+                <span class="hex-summary-meta" id="hex-meta"></span>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="hex-body">
+                <div class="hex-legend">
+                    <span><i class="swatch op"></i><code>6a</code> OP_RETURN</span>
+                    <span><i class="swatch push"></i>Push length</span>
+                    <span><i class="swatch data"></i>Payload bytes</span>
+                    <button class="btn-s hex-copy" id="hex-copy" type="button">Copy script hex</button>
+                </div>
+                <pre class="hex-code" id="hex-code"></pre>
+                <p class="note">Compare this scriptPubKey hex byte-for-byte against the OP_RETURN output in any Bitcoin block explorer.</p>
+            </div>
+        </details>
 
         <p class="note">
             This message is in an <code>OP_RETURN</code> output of a real Bitcoin transaction.
@@ -93,5 +150,6 @@
 
 </div>
 
+<script src="/js/message.js?v=1"></script>
 </body>
 </html>

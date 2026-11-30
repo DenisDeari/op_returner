@@ -688,26 +688,33 @@ const PRICE_SOURCES = [
 ];
 
 let priceCache = null;
+let priceInFlight = null;
 async function getPrice() {
     const TTL = 5 * 60 * 1000;
     if (priceCache && Date.now() - priceCache.at < TTL) return priceCache.value;
+    if (priceInFlight) return priceInFlight;
 
-    const axios = require('axios');
-    for (const source of PRICE_SOURCES) {
-        try {
-            const res = await axios.get(source.url, { timeout: 8000 });
-            const parsed = source.parse(res.data);
-            if (parsed.eur || parsed.usd) {
-                const value = { ...parsed, source: source.name };
-                priceCache = { at: Date.now(), value };
-                return value;
+    priceInFlight = (async () => {
+        const axios = require('axios');
+        for (const source of PRICE_SOURCES) {
+            try {
+                const res = await axios.get(source.url, { timeout: 8000 });
+                const parsed = source.parse(res.data);
+                if (parsed.eur || parsed.usd) {
+                    const value = { ...parsed, source: source.name };
+                    priceCache = { at: Date.now(), value };
+                    return value;
+                }
+            } catch (error) {
+                console.warn(`[Wallet] Price lookup via ${source.name} failed: ${error.message}`);
             }
-        } catch (error) {
-            console.warn(`[Wallet] Price lookup via ${source.name} failed: ${error.message}`);
         }
-    }
-    // Purely decorative — a missing price must never fail the wallet view.
-    return priceCache ? priceCache.value : { eur: null, usd: null, source: null };
+        // Purely decorative — a missing price must never fail the wallet view.
+        return priceCache ? priceCache.value : { eur: null, usd: null, source: null };
+    })().finally(() => {
+        priceInFlight = null;
+    });
+    return priceInFlight;
 }
 
 // --- The whole picture ----------------------------------------------------
@@ -835,4 +842,5 @@ module.exports = {
     persistCache,
     isUsed,
     accountPath,
+    getPrice,
 };

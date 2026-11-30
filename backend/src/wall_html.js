@@ -85,6 +85,13 @@ function formatWhen(iso) {
     return { text, attr: d.toISOString() };
 }
 
+/** Short, standalone notes (birth announcements, vows, quotes) get slightly larger type. */
+const LONG_TOKEN_RE = /(?:https?:\/\/|bc1[a-z0-9]{20,}|[13][a-km-zA-HJ-NP-Z1-9]{24,})/i;
+function isShortMessage(text) {
+    const s = String(text || '').trim();
+    return s.length > 0 && s.length <= 96 && !LONG_TOKEN_RE.test(s);
+}
+
 /**
  * One wall card.
  *
@@ -102,6 +109,7 @@ function renderCard(row) {
     if (isImage && !hasTxid) return '';
 
     let body;
+    let shortClass = '';
     if (isImage) {
         // `loading="lazy"` matters more here than in the client render: this markup is in
         // the initial HTML, so without it every published image is a blocking request on
@@ -112,6 +120,7 @@ function renderCard(row) {
     } else {
         const text = String((row && row.message) || '');
         if (!text) return '';
+        if (isShortMessage(text)) shortClass = ' is-short';
         body = `<p>${escapeHtml(text)}</p>`;
     }
 
@@ -119,11 +128,20 @@ function renderCard(row) {
     // pointing a crawler at those pages from anywhere on the site, so it must be a real
     // <a href> in the server-rendered HTML — a click handler would be invisible to one.
     const when = formatWhen(row && row.publishedAt);
+    const blockHeight = Number.isFinite(Number(row && row.opReturnBlockHeight)) && Number(row.opReturnBlockHeight) > 0
+        ? Math.floor(Number(row.opReturnBlockHeight))
+        : null;
+    const blockHtml = blockHeight
+        ? `<span class="card-block">#${escapeHtml(blockHeight.toLocaleString('en-US'))}</span>`
+        : '';
     const whenHtml = when.text
         ? (hasTxid
             ? `<a class="card-date" href="/m/${escapeHtml(txid)}">`
                 + `<time datetime="${escapeHtml(when.attr)}">${escapeHtml(when.text)}</time></a>`
             : `<time datetime="${escapeHtml(when.attr)}">${escapeHtml(when.text)}</time>`)
+        : '';
+    const metaHtml = (whenHtml || blockHtml)
+        ? `<span class="card-meta">${whenHtml}${blockHtml}</span>`
         : '<span></span>';
 
     // rel="noopener nofollow" — noopener for the usual reason, nofollow because the link
@@ -145,9 +163,9 @@ function renderCard(row) {
             + `<span class="vote-n">${votes > 0 ? escapeHtml(String(votes)) : ''}</span></button>`
         : '';
 
-    return `<article class="note-card${isImage ? ' is-image' : ''}">`
+    return `<article class="note-card${isImage ? ' is-image' : shortClass}">`
         + body
-        + `<footer>${whenHtml}<span class="card-acts">${voteHtml}${linkHtml}</span></footer>`
+        + `<footer>${metaHtml}<span class="card-acts">${voteHtml}${linkHtml}</span></footer>`
         + `</article>`;
 }
 

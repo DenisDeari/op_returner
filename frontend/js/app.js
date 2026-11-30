@@ -20,22 +20,28 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- DOM ---------------------------------------------------------------
     const $ = (id) => document.getElementById(id);
 
+    const compose = $('compose'), dropOverlay = $('drop-overlay');
     const msg = $('msg');
+    const hashBtn = $('hash-btn'), hashFile = $('hash-file');
+    const hashBanner = $('hash-banner'), hashBannerText = $('hash-banner-text');
+    const hexXray = $('hex-xray'), xrayHex = $('xray-hex'), xrayVb = $('xray-vb');
     const imgBtn = $('img-btn'), imgFile = $('img-file'), imgBox = $('imgbox');
     const imgPreview = $('img-preview'), imgDims = $('img-dims'), imgSize = $('img-size');
     const imgBudget = $('img-budget'), imgBudgetN = $('img-budget-n'), imgNote = $('img-note');
+    const imgPresets = $('img-presets');
     const imgClear = $('img-clear'), imgOpen = $('img-open');
     const imgBudgetRow = $('img-budget-row'), imgBudgetHome = $('img-budget-home');
     const imgView = $('imgview'), imgViewX = $('imgview-x'), imgViewImg = $('imgview-img');
     const imgViewDims = $('imgview-dims'), imgViewSize = $('imgview-size');
     const imgViewSlot = $('imgview-slot'), imgViewNote = $('imgview-note');
+    const imgViewCompare = $('imgview-compare'), imgViewMode = $('imgview-mode');
     const ring = $('ring'), ringN = $('ring-n');
     const publicToggle = $('public-toggle');
     const addrIn = $('addr-in'), amtIn = $('amt-in'), amtNote = $('amt-note');
     const feeIn = $('fee-in'), feeN = $('fee-n');
     const feeExtra = $('fee-extra'), feeCostNote = $('fee-cost-note');
     const optBtn = $('opt-btn'), drawer = $('drawer');
-    const totalBtn = $('total-btn'), totalN = $('total-n'), breakdown = $('breakdown');
+    const totalBtn = $('total-btn'), totalN = $('total-n'), totalFiat = $('total-fiat'), breakdown = $('breakdown');
     const bdNet = $('bd-net'), bdSvc = $('bd-svc'), bdRec = $('bd-rec');
     const go = $('go');
     const mine = $('mine'), ordersEl = $('orders');
@@ -44,12 +50,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const live = $('live');
     const modal = $('modal'), modalX = $('modal-x'), copyBtn = $('copy-btn');
     const qrBox = $('qr-box'), qrImg = $('qr-img');
-    const modalAmount = $('modal-amount'), modalAddress = $('modal-address');
+    const modalAmount = $('modal-amount'), modalFiat = $('modal-fiat'), modalAddress = $('modal-address');
     const modalKind = $('modal-kind'), modalWallet = $('modal-wallet'), modalWait = $('modal-wait');
     const railPick = $('rail-pick');
     const recipToggle = $('recip-toggle'), recipBox = $('recip-box');
-    const wallSort = $('wall-sort'), wallMore = $('wall-more');
-    const dock = $('dock'), dockN = $('dock-n'), dockGo = $('dock-go');
+    const wallSort = $('wall-sort'), wallFilter = $('wall-filter'), wallMore = $('wall-more');
+    const dock = $('dock'), dockN = $('dock-n'), dockFiat = $('dock-fiat'), dockGo = $('dock-go');
+    const limitText = $('limit-text'), limitImage = $('limit-image');
 
     // --- State -------------------------------------------------------------
     // One key, unchanged from the previous build so orders already in flight in a
@@ -77,6 +84,53 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const bytesOf = (s) => new TextEncoder().encode(s || '').length;
     const fmt = (n) => Number(n || 0).toLocaleString();
+
+    // Approximate fiat display beside sat figures. Purely decorative — if /api/price is
+    // unavailable or slow, every fiat element stays hidden and quotes remain sats-only.
+    const EURO_LANGS = new Set(['de', 'fr', 'es', 'it', 'nl', 'pt', 'fi', 'el', 'sk', 'sl', 'et', 'lv', 'lt', 'ga', 'mt']);
+    const EURO_REGIONS = new Set(['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK']);
+    function preferEur() {
+        const raw = (navigator.language || '').trim();
+        const [lang, region] = raw.split('-');
+        if (region) return EURO_REGIONS.has(region.toUpperCase());
+        return EURO_LANGS.has((lang || '').toLowerCase());
+    }
+    let btcPrice = null; // { usd: number|null, eur: number|null }
+    let modalSats = 0;
+
+    function formatFiat(sats) {
+        if (!btcPrice || !Number.isFinite(sats) || sats <= 0) return '';
+        const useEur = preferEur() && Number.isFinite(btcPrice.eur) && btcPrice.eur > 0;
+        const rate = useEur ? btcPrice.eur : (Number.isFinite(btcPrice.usd) && btcPrice.usd > 0 ? btcPrice.usd : btcPrice.eur);
+        if (!Number.isFinite(rate) || rate <= 0) return '';
+        const sym = (useEur || !(Number.isFinite(btcPrice.usd) && btcPrice.usd > 0)) ? '€' : '$';
+        const amount = (sats / 1e8) * rate;
+        if (amount < 0.01) return `< ${sym}0.01`;
+        return `≈ ${sym}${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function paintFiatEl(el, sats) {
+        if (!el) return;
+        const text = formatFiat(sats);
+        el.textContent = text;
+        el.hidden = !text;
+    }
+
+    function paintPriceTableFiat() {
+        if (!btcPrice) return;
+        document.querySelectorAll('.price td[data-sats]').forEach((td) => {
+            const s = Number(td.dataset.sats);
+            const text = formatFiat(s);
+            if (!text) return;
+            let span = td.querySelector('.price-fiat');
+            if (!span) {
+                span = document.createElement('span');
+                span.className = 'price-fiat';
+                td.appendChild(span);
+            }
+            span.textContent = `(${text})`;
+        });
+    }
 
     // --- Rendering someone else's payload ----------------------------------
     //
@@ -301,6 +355,10 @@ document.addEventListener('DOMContentLoaded', () => {
             LIMITS_LOADED = true;
             if (Number.isFinite(d.serviceFeeSats)) SERVICE_FEE = d.serviceFeeSats;
             MAX_IMAGE_BYTES = Number.isFinite(d.maxImagePayloadSize) ? d.maxImagePayloadSize : 0;
+            // Keep the static prose limits in sync with the live server configuration so the
+            // composer counter and the cost note below never disagree.
+            if (limitText && MAX_BYTES > 0) limitText.textContent = fmt(MAX_BYTES);
+            if (limitImage && MAX_IMAGE_BYTES > 0) limitImage.textContent = fmt(MAX_IMAGE_BYTES);
             // The server has always sent this and the page has always ignored it, keeping a
             // hardcoded 2 in the markup instead. If MIN_FEE_RATE is ever raised server-side,
             // a slider still offering the old floor produces a guaranteed 400 at intake —
@@ -327,6 +385,17 @@ document.addEventListener('DOMContentLoaded', () => {
     fetch('/api/health')
         .then((r) => { if (!r.ok) throw new Error(); })
         .catch(() => { live.classList.add('down'); live.lastChild.textContent = ' offline'; });
+
+    fetch('/api/price')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((p) => {
+            if (!p || (!Number.isFinite(p.usd) && !Number.isFinite(p.eur))) return;
+            btcPrice = p;
+            recalc();
+            paintPriceTableFiat();
+            if (!modal.hidden && modalSats > 0) paintFiatEl(modalFiat, modalSats);
+        })
+        .catch(() => {});
 
     // --- Images ------------------------------------------------------------
     //
@@ -735,9 +804,28 @@ document.addEventListener('DOMContentLoaded', () => {
         recalc();
     }
 
+    let pendingOriginalUrl = null;
+    let comparingOriginal = false;
+
+    function syncPresetButtons() {
+        if (!imgPresets) return;
+        const cur = parseInt(imgBudget.value, 10) || 0;
+        const max = parseInt(imgBudget.max, 10) || 25000;
+        imgPresets.querySelectorAll('.preset-btn').forEach((btn) => {
+            const target = parseInt(btn.dataset.budget, 10) || 0;
+            btn.disabled = target > max + 2000;
+            btn.classList.toggle('active', Math.abs(cur - target) <= 500);
+        });
+    }
+
     async function chooseImage(file) {
         if (!file) return;
         if (!(await detectImageMime())) return;
+        if (hashBanner) hashBanner.hidden = true;
+
+        if (pendingOriginalUrl) { URL.revokeObjectURL(pendingOriginalUrl); pendingOriginalUrl = null; }
+        pendingOriginalUrl = URL.createObjectURL(file);
+        comparingOriginal = false;
 
         imgBox.hidden = false;
         // The WASM codec is fetched on first use, so say so rather than looking stuck.
@@ -749,6 +837,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             pendingSource = await loadImage(file);
         } catch {
+            if (pendingOriginalUrl) { URL.revokeObjectURL(pendingOriginalUrl); pendingOriginalUrl = null; }
             pendingSource = null;
             image = null;
             imgNote.textContent = 'That file could not be read as an image.';
@@ -757,6 +846,26 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         await reencode();
+        syncPresetButtons();
+    }
+
+    function setCompareOriginal(showOriginal) {
+        comparingOriginal = !!(showOriginal && pendingOriginalUrl);
+        if (imgView.hidden) return;
+        if (comparingOriginal) {
+            imgViewImg.src = pendingOriginalUrl;
+            imgViewImg.classList.add('is-original');
+            if (imgViewMode) imgViewMode.textContent = 'Original';
+            if (imgViewCompare) imgViewCompare.classList.add('active');
+        } else {
+            imgViewImg.src = imgPreview.getAttribute('src') || '';
+            imgViewImg.classList.remove('is-original');
+            if (imgViewMode) {
+                const fmtLabel = image ? (RENDERABLE_KINDS[image.kind] || 'On-chain') : 'On-chain';
+                imgViewMode.textContent = `On-chain ${fmtLabel}`;
+            }
+            if (imgViewCompare) imgViewCompare.classList.remove('active');
+        }
     }
 
     /**
@@ -768,11 +877,13 @@ document.addEventListener('DOMContentLoaded', () => {
      */
     function syncImageView() {
         if (imgView.hidden) return;
-        imgViewImg.src = imgPreview.getAttribute('src') || '';
+        if (imgViewCompare) imgViewCompare.hidden = !pendingOriginalUrl;
+        setCompareOriginal(comparingOriginal);
         imgViewDims.textContent = imgDims.textContent;
         imgViewSize.textContent = imgSize.textContent;
         imgViewNote.textContent = imgNote.textContent;
         imgViewNote.className = imgNote.className;
+        syncPresetButtons();
     }
 
     /**
@@ -785,6 +896,7 @@ document.addEventListener('DOMContentLoaded', () => {
      */
     function openImageView() {
         if (!image && !pendingSource) return;
+        comparingOriginal = false;
         imgViewSlot.appendChild(imgBudgetRow);
         imgView.hidden = false;
         syncImageView();
@@ -793,6 +905,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function closeImageView() {
         if (imgView.hidden) return;
+        comparingOriginal = false;
         // Put the slider back before hiding, or it would be inside a hidden dialog and
         // unreachable until the next open.
         imgBudgetHome.appendChild(imgBudgetRow);
@@ -803,6 +916,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function clearImage() {
         closeImageView();
         encodeToken++;           // orphan any encode still in flight
+        if (pendingOriginalUrl) { URL.revokeObjectURL(pendingOriginalUrl); pendingOriginalUrl = null; }
+        comparingOriginal = false;
         pendingSource = null;
         image = null;
         encoderCeiling = null;   // a property of the source, so it goes with it
@@ -811,6 +926,42 @@ document.addEventListener('DOMContentLoaded', () => {
         imgBox.hidden = true;
         recalc();
         msg.focus();
+    }
+
+    // --- Local SHA-256 proof-of-existence stamper --------------------------
+    function humanBytes(n) {
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    async function stampFile(file) {
+        if (!file || !(window.crypto && crypto.subtle)) return;
+        if (image || pendingSource) clearImage();
+        if (hashBanner && hashBannerText) {
+            hashBannerText.textContent = `Hashing “${file.name}” locally…`;
+            hashBanner.hidden = false;
+        }
+        try {
+            const buf = await file.arrayBuffer();
+            const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+            const hex = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+            const cleanName = String(file.name || 'file').replace(/[\r\n]+/g, ' ').slice(0, 120);
+            msg.value = `SHA-256: ${hex}\nFile: ${cleanName} (${humanBytes(file.size)})`;
+            if (hashBanner && hashBannerText) {
+                hashBannerText.textContent = `Hashed locally in your browser — “${cleanName}” never left your device.`;
+                hashBanner.hidden = false;
+            }
+            recalc();
+            msg.focus();
+        } catch {
+            if (hashBanner && hashBannerText) {
+                hashBannerText.textContent = 'Could not hash that file in this browser.';
+                hashBanner.hidden = false;
+            }
+        } finally {
+            if (hashFile) hashFile.value = '';
+        }
     }
 
     // --- Cost --------------------------------------------------------------
@@ -871,12 +1022,48 @@ document.addEventListener('DOMContentLoaded', () => {
         let amount = parseInt(amtIn.value, 10) || 0;
         if (!recipient) amount = 0;
 
+        // Live OP_RETURN X-ray: turns the invisible Bitcoin script tangible as you type.
+        if (hexXray && xrayHex && xrayVb) {
+            if (bytes > 0) {
+                const pushHex = bytes <= 75
+                    ? bytes.toString(16).padStart(2, '0')
+                    : bytes <= 255
+                        ? `4c${bytes.toString(16).padStart(2, '0')}`
+                        : `4d${(bytes & 0xff).toString(16).padStart(2, '0')}${((bytes >> 8) & 0xff).toString(16).padStart(2, '0')}`;
+                let previewBytes;
+                if (imageMode && image) {
+                    const bin = atob(image.base64.slice(0, 32));
+                    previewBytes = Array.from(bin.slice(0, 14), (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join(' ');
+                } else {
+                    const enc = new TextEncoder().encode(msg.value);
+                    previewBytes = Array.from(enc.slice(0, 14), (b) => b.toString(16).padStart(2, '0')).join(' ');
+                }
+                const tail = bytes > 14 ? ' …' : '';
+                xrayHex.textContent = `6a ${pushHex} ${previewBytes}${tail}`;
+
+                let vb = 10.5 + 68 + opReturnOutputVBytes(bytes) + 31 + (payMethod === 'lightning' ? 4 : 0);
+                if (recipient) vb += recipientOutputVBytes(recipient);
+                const vBytes = Math.ceil(vb);
+                const blockPct = (vBytes / 1_000_000) * 100;
+                const pctLabel = blockPct < 0.01 ? '<0.01%' : `${blockPct.toFixed(2)}%`;
+                xrayVb.textContent = `${fmt(vBytes)} vB · ${pctLabel} of a block`;
+                hexXray.hidden = false;
+            } else {
+                hexXray.hidden = true;
+            }
+        }
+        if (hashBanner && !imageMode && !msg.value.startsWith('SHA-256:')) {
+            hashBanner.hidden = true;
+        }
+
         const total = priceSats(bytes, fee, recipient, amount);
         bdNet.textContent = fmt(total - SERVICE_FEE - amount);
         bdSvc.textContent = fmt(SERVICE_FEE);
         bdRec.textContent = fmt(amount);
         animateTotal(total);
+        paintFiatEl(totalFiat, total);
         dockN.textContent = fmt(total);
+        paintFiatEl(dockFiat, total);
         syncDock();
 
         // What the fee slider actually costs, named in sats.
@@ -1485,13 +1672,40 @@ document.addEventListener('DOMContentLoaded', () => {
         if (n) n.textContent = votes > 0 ? fmt(votes) : '';
     }
 
+    let wallFilterBy = 'all';
+
     function sortedWall() {
-        if (wallSortBy !== 'top') return wallMessages;
+        let list = wallMessages;
+        if (wallFilterBy === 'images') {
+            list = list.filter((m) => isImageKind(m.payloadKind));
+        }
+        if (wallSortBy !== 'top') return list;
         // Stable: equal votes keep the server's newest-first order.
-        return wallMessages
+        return list
             .map((m, i) => ({ m, i }))
             .sort((a, b) => ((b.m.votes || 0) - (a.m.votes || 0)) || (a.i - b.i))
             .map((x) => x.m);
+    }
+
+    const INLINE_ADDR_RE = /\b(bc1[a-z0-9]{25,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/gi;
+    const SHORT_DISQUALIFY_RE = /(?:https?:\/\/|bc1[a-z0-9]{20,}|[13][a-km-zA-HJ-NP-Z1-9]{24,})/i;
+
+    /** Builds a text paragraph via DOM TextNodes, wrapping embedded Bitcoin addresses cleanly. */
+    function appendMessageText(el, text) {
+        const str = String(text || '');
+        INLINE_ADDR_RE.lastIndex = 0;
+        let last = 0;
+        let match;
+        while ((match = INLINE_ADDR_RE.exec(str)) !== null) {
+            if (match.index > last) el.appendChild(document.createTextNode(str.slice(last, match.index)));
+            const chip = document.createElement('span');
+            chip.className = 'inline-addr';
+            chip.title = match[0];
+            chip.textContent = match[0];
+            el.appendChild(chip);
+            last = match.index + match[0].length;
+        }
+        if (last < str.length) el.appendChild(document.createTextNode(str.slice(last)));
     }
 
     function applyFold() {
@@ -1508,36 +1722,47 @@ document.addEventListener('DOMContentLoaded', () => {
         wallEl.innerHTML = '';
         wallN.textContent = wallMessages.length ? `${fmt(wallMessages.length)} published` : '';
 
-        if (!wallMessages.length) {
+        // Reveal the All | Images filter only when at least one image exists on the wall.
+        const imgCount = wallMessages.filter((m) => isImageKind(m.payloadKind)).length;
+        if (wallFilter) {
+            wallFilter.hidden = imgCount === 0;
+            const imgTab = wallFilter.querySelector('button[data-filter="images"]');
+            if (imgTab) imgTab.textContent = imgCount > 0 ? `Images (${imgCount})` : 'Images';
+            if (imgCount === 0 && wallFilterBy === 'images') setWallFilter('all');
+        }
+
+        const list = sortedWall();
+        if (!list.length) {
             const p = document.createElement('p');
             p.className = 'wall-empty';
-            p.textContent = 'Nothing here yet. Yours could be first.';
+            p.textContent = wallFilterBy === 'images'
+                ? 'No pictures published on the wall yet.'
+                : 'Nothing here yet. Yours could be first.';
             wallEl.appendChild(p);
             applyFold();
             return;
         }
 
-        sortedWall().forEach((m, i) => {
+        list.forEach((m, i) => {
             const card = document.createElement('article');
             card.className = 'note-card';
             card.style.animationDelay = `${Math.min(i, 12) * 0.04}s`;
 
-            // textContent, not innerHTML. This is content written by strangers, rendered
-            // on the same origin that serves /admin. The escaper would very probably be
-            // enough; not depending on it is cheaper than being sure.
-            //
-            // An image takes the same approach one step further: built with DOM calls from
-            // a validated base64 string and an allowlisted media type, so the payload never
-            // passes through the HTML parser either. payloadImage returns null on anything
-            // unexpected and the card falls back to describing it in text.
+            // textContent / TextNodes, never innerHTML. This is content written by strangers,
+            // rendered on the same origin that serves /admin. The escaper would very probably
+            // be enough; not depending on it is cheaper than being sure.
             const p = document.createElement('p');
             const img = wallImage(m.opReturnTxId, m.payloadKind, 'A picture published on the Bitcoin blockchain');
             if (img) {
                 card.classList.add('is-image');
                 p.appendChild(img);
             } else {
-                // Text rows carry their message inline; image rows never do.
-                p.textContent = m.message || '';
+                const raw = String(m.message || '');
+                const trimmed = raw.trim();
+                if (trimmed.length > 0 && trimmed.length <= 96 && !SHORT_DISQUALIFY_RE.test(trimmed)) {
+                    card.classList.add('is-short');
+                }
+                appendMessageText(p, raw);
             }
 
             const foot = document.createElement('footer');
@@ -1547,6 +1772,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const whenText = m.publishedAt ? ago(m.publishedAt) : '';
             const txidForLink = String(m.opReturnTxId || '').toLowerCase();
             const hasTxid = TXID_ONLY.test(txidForLink);
+            const meta = document.createElement('span');
+            meta.className = 'card-meta';
             let when;
             if (whenText && hasTxid) {
                 when = document.createElement('a');
@@ -1556,7 +1783,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 when = document.createElement('span');
             }
             when.textContent = whenText;
-            foot.appendChild(when);
+            meta.appendChild(when);
+            const blockH = Number(m.opReturnBlockHeight);
+            if (Number.isFinite(blockH) && blockH > 0) {
+                const blk = document.createElement('span');
+                blk.className = 'card-block';
+                blk.textContent = `#${Math.floor(blockH).toLocaleString('en-US')}`;
+                meta.appendChild(blk);
+            }
+            foot.appendChild(meta);
 
             const acts = document.createElement('span');
             acts.className = 'card-acts';
@@ -1635,6 +1870,21 @@ document.addEventListener('DOMContentLoaded', () => {
         setWallSort(b.dataset.sort);
         renderWall();
     });
+    function setWallFilter(by) {
+        wallFilterBy = by === 'images' ? 'images' : 'all';
+        if (!wallFilter) return;
+        wallFilter.querySelectorAll('button').forEach((b) => {
+            b.setAttribute('aria-checked', b.dataset.filter === wallFilterBy ? 'true' : 'false');
+        });
+    }
+    if (wallFilter) {
+        wallFilter.addEventListener('click', (e) => {
+            const b = e.target.closest('button[data-filter]');
+            if (!b || b.dataset.filter === wallFilterBy) return;
+            setWallFilter(b.dataset.filter);
+            renderWall();
+        });
+    }
     wallMore.addEventListener('click', () => { wallExpanded = true; applyFold(); });
 
     // --- Payment modal -----------------------------------------------------
@@ -1644,7 +1894,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function openPayment(order) {
         if (!order) return;
         modalOrderId = order.requestId;
-        modalAmount.textContent = fmt(order.requiredAmountSatoshis);
+        modalSats = Number(order.requiredAmountSatoshis) || 0;
+        modalAmount.textContent = fmt(modalSats);
+        paintFiatEl(modalFiat, modalSats);
         clearInterval(invoiceTimer);
 
         const ln = isLightningOrder(order);
@@ -1783,13 +2035,81 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     go.addEventListener('click', broadcast);
 
-    // --- Image wiring ------------------------------------------------------
+    // --- Image, SHA-256 stamp & Drag-and-Drop wiring -----------------------
     imgBtn.addEventListener('click', () => imgFile.click());
     imgFile.addEventListener('change', () => chooseImage(imgFile.files && imgFile.files[0]));
     imgClear.addEventListener('click', clearImage);
     imgOpen.addEventListener('click', openImageView);
     imgViewX.addEventListener('click', closeImageView);
     imgView.addEventListener('click', (e) => { if (e.target === imgView) closeImageView(); });
+
+    if (hashBtn && hashFile && window.crypto && crypto.subtle) {
+        hashBtn.hidden = false;
+        hashBtn.addEventListener('click', () => hashFile.click());
+        hashFile.addEventListener('change', () => stampFile(hashFile.files && hashFile.files[0]));
+    }
+
+    if (compose && dropOverlay) {
+        let dragDepth = 0;
+        const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+        compose.addEventListener('dragenter', (e) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            dragDepth++;
+            dropOverlay.hidden = false;
+        });
+        compose.addEventListener('dragover', (e) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+        });
+        compose.addEventListener('dragleave', (e) => {
+            if (!hasFiles(e)) return;
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) dropOverlay.hidden = true;
+        });
+        compose.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragDepth = 0;
+            dropOverlay.hidden = true;
+            const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (!file) return;
+            if (file.type && file.type.startsWith('image/') && !imgBtn.hidden) {
+                chooseImage(file);
+            } else if (window.crypto && crypto.subtle) {
+                stampFile(file);
+            }
+        });
+    }
+
+    if (imgPresets) {
+        imgPresets.addEventListener('click', (e) => {
+            const btn = e.target.closest('.preset-btn');
+            if (!btn || btn.disabled) return;
+            const target = parseInt(btn.dataset.budget, 10) || 8000;
+            const min = parseInt(imgBudget.min, 10) || 4000;
+            const max = parseInt(imgBudget.max, 10) || 25000;
+            const clamped = Math.min(max, Math.max(min, target));
+            imgBudget.value = String(clamped);
+            imgBudgetN.textContent = fmt(clamped);
+            syncPresetButtons();
+            clearTimeout(budgetTimer);
+            reencode();
+        });
+    }
+
+    if (imgViewCompare) {
+        imgViewCompare.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            setCompareOriginal(true);
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
+            imgViewCompare.addEventListener(ev, () => setCompareOriginal(false));
+        });
+        imgViewCompare.addEventListener('keydown', (e) => {
+            if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setCompareOriginal(!comparingOriginal); }
+        });
+    }
 
     // The slider is continuous and each step is a full re-encode, so coalesce: without
     // this, dragging from one end to the other queues dozens of encodes that the token
@@ -1798,6 +2118,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let budgetTimer = null;
     imgBudget.addEventListener('input', () => {
         imgBudgetN.textContent = fmt(parseInt(imgBudget.value, 10) || 0);
+        syncPresetButtons();
         clearTimeout(budgetTimer);
         budgetTimer = setTimeout(reencode, 140);
     });
