@@ -125,7 +125,6 @@ const WALL_SELECT_SQL = `
     SELECT CASE WHEN payloadKind IN ('image/webp', 'image/jpeg') THEN NULL ELSE message END AS message,
            payloadKind,
            opReturnTxId,
-           opReturnBlockHeight,
            COALESCE(lastAttemptAt, paymentConfirmedAt, createdAt) AS publishedAt,
            (SELECT COUNT(*) FROM wall_votes v WHERE v.opReturnTxId = requests.opReturnTxId) AS votes
       FROM requests

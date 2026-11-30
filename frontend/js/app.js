@@ -355,10 +355,6 @@ document.addEventListener('DOMContentLoaded', () => {
             LIMITS_LOADED = true;
             if (Number.isFinite(d.serviceFeeSats)) SERVICE_FEE = d.serviceFeeSats;
             MAX_IMAGE_BYTES = Number.isFinite(d.maxImagePayloadSize) ? d.maxImagePayloadSize : 0;
-            // Keep the static prose limits in sync with the live server configuration so the
-            // composer counter and the cost note below never disagree.
-            if (limitText && MAX_BYTES > 0) limitText.textContent = fmt(MAX_BYTES);
-            if (limitImage && MAX_IMAGE_BYTES > 0) limitImage.textContent = fmt(MAX_IMAGE_BYTES);
             // The server has always sent this and the page has always ignored it, keeping a
             // hardcoded 2 in the markup instead. If MIN_FEE_RATE is ever raised server-side,
             // a slider still offering the old floor produces a guaranteed 400 at intake —
@@ -379,6 +375,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 setPayMethod(stored === 'onchain' ? 'onchain' : 'lightning', { remember: false });
             }
             recalc();
+            if (limitText && MAX_BYTES > 0) limitText.textContent = fmt(MAX_BYTES);
+            if (limitImage && MAX_IMAGE_BYTES > 0) limitImage.textContent = fmt(MAX_IMAGE_BYTES);
         })
         .catch(() => {});
 
@@ -1690,22 +1688,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const INLINE_ADDR_RE = /\b(bc1[a-z0-9]{25,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/gi;
     const SHORT_DISQUALIFY_RE = /(?:https?:\/\/|bc1[a-z0-9]{20,}|[13][a-km-zA-HJ-NP-Z1-9]{24,})/i;
 
-    /** Builds a text paragraph via DOM TextNodes, wrapping embedded Bitcoin addresses cleanly. */
-    function appendMessageText(el, text) {
-        const str = String(text || '');
+    /** Replaces plain text with TextNodes + monospace .inline-addr chips when a Bitcoin address appears. */
+    function formatInlineAddresses(el) {
+        const str = el.textContent || '';
         INLINE_ADDR_RE.lastIndex = 0;
+        if (!INLINE_ADDR_RE.test(str)) return;
+        INLINE_ADDR_RE.lastIndex = 0;
+        const frag = document.createDocumentFragment();
         let last = 0;
         let match;
         while ((match = INLINE_ADDR_RE.exec(str)) !== null) {
-            if (match.index > last) el.appendChild(document.createTextNode(str.slice(last, match.index)));
+            if (match.index > last) frag.appendChild(document.createTextNode(str.slice(last, match.index)));
             const chip = document.createElement('span');
             chip.className = 'inline-addr';
             chip.title = match[0];
             chip.textContent = match[0];
-            el.appendChild(chip);
+            frag.appendChild(chip);
             last = match.index + match[0].length;
         }
-        if (last < str.length) el.appendChild(document.createTextNode(str.slice(last)));
+        if (last < str.length) frag.appendChild(document.createTextNode(str.slice(last)));
+        el.textContent = '';
+        el.appendChild(frag);
     }
 
     function applyFold() {
@@ -1757,12 +1760,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.classList.add('is-image');
                 p.appendChild(img);
             } else {
-                const raw = String(m.message || '');
-                const trimmed = raw.trim();
+                // Text rows carry their message inline; image rows never do.
+                p.textContent = m.message || '';
+                const trimmed = p.textContent.trim();
                 if (trimmed.length > 0 && trimmed.length <= 96 && !SHORT_DISQUALIFY_RE.test(trimmed)) {
                     card.classList.add('is-short');
                 }
-                appendMessageText(p, raw);
+                formatInlineAddresses(p);
             }
 
             const foot = document.createElement('footer');
