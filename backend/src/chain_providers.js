@@ -186,7 +186,7 @@ const UNHEALTHY_PROVIDER_PATTERNS = [
     'etimedout', 'econnrefused', 'econnreset', 'enotfound', 'enetunreach',
     'ehostunreach', 'eai_again', 'socket hang up', 'timeout of',
 ];
-const PROVIDER_COOLDOWN_MS = 60 * 1000;
+const PROVIDER_COOLDOWN_MS = 5 * 60 * 1000;
 const providerCooldowns = new Map(); // provider name -> epoch ms until which it is deprioritised
 
 function isProviderUnhealthy(message) {

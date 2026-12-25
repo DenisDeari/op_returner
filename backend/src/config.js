@@ -195,13 +195,13 @@ const WALLET_SCAN_CONCURRENCY = 4;
 // when both Esplora hosts are struggling at once — one rate-limiting, the other timing
 // out at the connection — a full scan can otherwise spend minutes failing. Past the
 // budget the scan stops, falls back to the last known figures, and says it is incomplete.
-const WALLET_SCAN_BUDGET_MS = 25 * 1000;
-// An explicit Refresh gets longer. A healthy full re-read of every address takes about
-// 28s, so the normal budget would cut it short and report "incomplete" every single time
-// — training the operator to ignore a warning that is supposed to mean something. The
-// operator pressed the button and is watching a spinner; the page-load path is the one
-// that must stay quick, and it is served from the overview cache anyway.
-const WALLET_REFRESH_BUDGET_MS = 60 * 1000;
+const WALLET_SCAN_BUDGET_MS = 35 * 1000;
+// An explicit Refresh (and the 6-hour warm scan) gets longer. A full re-read across
+// growing receive + change branches can take 50-75s when one Esplora host is timing out,
+// so 60s was cutting scans short and leaving the panel permanently incomplete. The
+// page-load path stays quick because settled/archived zero-balance receive addresses
+// reuse the warm cache for 24h while treasury, change and active orders stay live.
+const WALLET_REFRESH_BUDGET_MS = 120 * 1000;
 // How often the service re-reads the wallet on its own, so the panel is served from a
 // warm cache instead of making whoever opens it wait out a scan. The caches expire after
 // WALLET_CACHE_TTL_MS, which is ten minutes, so without this the first visit of the day

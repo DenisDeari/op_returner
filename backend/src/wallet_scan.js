@@ -176,7 +176,12 @@ async function persistCache(db) {
  *
  * @returns {Promise<Map<string, object>>}
  */
-async function getSummaries(addresses, config, { refresh = false, deadline = null } = {}) {
+// Historical receive addresses that are already settled or archived with a cached
+// zero balance are re-verified on every 6-hour WalletWarm / explicit Refresh, not on
+// every 10-minute page load — keeping page loads fast as total order count grows.
+const SETTLED_RECEIVE_TTL_MS = 24 * 60 * 60 * 1000;
+
+async function getSummaries(addresses, config, { refresh = false, deadline = null, ttlForAddress = null } = {}) {
     const ttl = config.WALLET_CACHE_TTL_MS;
     const now = Date.now();
     const out = new Map();
@@ -185,7 +190,8 @@ async function getSummaries(addresses, config, { refresh = false, deadline = nul
 
     for (const address of addresses) {
         const cached = summaryCache.get(address);
-        if (!refresh && cached && now - cached.at < ttl) {
+        const addrTtl = typeof ttlForAddress === 'function' ? ttlForAddress(address, cached) : ttl;
+        if (!refresh && cached && now - cached.at < addrTtl) {
             out.set(address, { ...cached.value, cached: true });
         } else if (outOfTime) {
             // Past the budget: no more network calls. Serve the last known figure,
@@ -291,7 +297,7 @@ async function scanBranch(rootNode, branch, config, options = {}) {
         const summaries = await getSummaries(
             derived.filter((d) => d.address).map((d) => d.address),
             config,
-            { refresh, deadline }
+            { refresh, deadline, ttlForAddress: options.ttlForAddress }
         );
 
         const entries = derived.map((d) => {
@@ -381,8 +387,10 @@ async function scanIndices(rootNode, branch, config, options = {}) {
     const addresses = [];
     let errors = 0;
     let incompleteReason = null;
+    let ranOutOfTime = false;
 
     for (let start = 0; start < indices.length && start < maxIndices; start += windowSize) {
+        if (deadline !== null && Date.now() > deadline) ranOutOfTime = true;
         const derived = indices.slice(start, Math.min(start + windowSize, maxIndices)).map((at) => {
             const path = `${branch.path}/${at}`;
             try {
@@ -391,7 +399,11 @@ async function scanIndices(rootNode, branch, config, options = {}) {
                 return { index: at, path, address: null, error: `could not derive: ${error.message}` };
             }
         });
-        const summaries = await getSummaries(derived.filter((d) => d.address).map((d) => d.address), config, { refresh, deadline });
+        const summaries = await getSummaries(
+            derived.filter((d) => d.address).map((d) => d.address),
+            config,
+            { refresh, deadline, ttlForAddress: options.ttlForAddress }
+        );
         for (const d of derived) {
             if (!d.address) { addresses.push(d); errors += 1; continue; }
             const summary = summaries.get(d.address);
@@ -408,9 +420,11 @@ async function scanIndices(rootNode, branch, config, options = {}) {
             });
         }
         if (deadline !== null && Date.now() > deadline && start + windowSize < indices.length) {
-            incompleteReason = 'The block explorers were too slow to finish checking every address in time.';
-            break;
+            ranOutOfTime = true;
         }
+    }
+    if (!incompleteReason && ranOutOfTime) {
+        incompleteReason = 'The block explorers were too slow to finish checking every address in time.';
     }
     if (!incompleteReason && indices.length > maxIndices) {
         incompleteReason = `Stopped at the ${maxIndices}-address limit; this branch has ${indices.length} addresses in use. Raise WALLET_MAX_SCAN_INDICES.`;
@@ -555,7 +569,7 @@ async function loadRequestIndex(db) {
     const rows = await dbAll(
         db,
         `SELECT id, address, status, requiredAmountSatoshis, paymentReceivedSatoshis,
-                opReturnTxId, refundTxId, createdAt, "index" AS idx, changePath,
+                opReturnTxId, refundTxId, createdAt, archivedAt, "index" AS idx, changePath,
                 paymentMethod, paymentTxId
          FROM requests`
     );
@@ -572,6 +586,7 @@ async function loadRequestIndex(db) {
             requestId: row.id,
             status: row.status,
             settled: !!(row.opReturnTxId || row.refundTxId),
+            archived: !!row.archivedAt,
             createdAt: row.createdAt,
         });
         if (row.paymentTxId && row.paymentMethod !== 'lightning' && Number.isInteger(row.idx)) {
@@ -764,13 +779,57 @@ async function scanWallet(db, rootNode, config, options = {}) {
         : (config.WALLET_SCAN_BUDGET_MS || 25000);
     const deadline = Date.now() + budget;
 
-    const scanned = [];
-    for (const branch of branches) {
+    // Scan order: treasury (1 addr) and change (actual earnings) first, then receive
+    // (long historical walk), then custom watched paths. Output keeps the original order.
+    const priority = (b) => (b.id === 'treasury' ? 0 : b.id === 'change' ? 1 : b.id === 'receive' ? 2 : 3);
+    const scanOrder = branches
+        .map((branch, pos) => ({ branch, pos }))
+        .sort((a, b) => priority(a.branch) - priority(b.branch) || a.pos - b.pos);
+
+    // Precompute the set of historical receive indices (0..maxRequestIndex) that have no
+    // active unsettled row, so normal page loads (!refresh) do not re-fetch hundreds of
+    // settled/archived zero-balance addresses every 10 minutes.
+    const historicalReceiveAddrs = new Set();
+    if (!refresh && requestIndex.maxRequestIndex >= 0) {
+        const recvBranch = branches.find((b) => b.id === 'receive');
+        if (recvBranch) {
+            for (let i = 0; i <= requestIndex.maxRequestIndex; i++) {
+                try {
+                    const addr = deriveAddress(rootNode, `${recvBranch.path}/${i}`, recvBranch.type, config.NETWORK);
+                    const linked = requestIndex.byAddress.get(addr);
+                    if (!linked || linked.settled || linked.archived) {
+                        historicalReceiveAddrs.add(addr);
+                    }
+                } catch (_) { /* skip */ }
+            }
+        }
+    }
+    const receiveTtlForAddress = (address, cached) => {
+        if (
+            historicalReceiveAddrs.has(address)
+            && cached?.value
+            && cached.value.confirmed === 0
+            && cached.value.unconfirmed === 0
+        ) {
+            return SETTLED_RECEIVE_TTL_MS;
+        }
+        return config.WALLET_CACHE_TTL_MS;
+    };
+
+    const scanned = new Array(branches.length);
+    for (const { branch, pos } of scanOrder) {
         // The receive branch is scanned at least as far as the highest index ever issued.
         // Orders can leave gaps wider than the gap limit — an abandoned order never pays,
         // so its address stays untouched — and stopping on the gap alone would step
         // straight past a later address that does hold a customer's money.
         const minIndices = branch.id === 'receive' ? requestIndex.maxRequestIndex + 2 : 0;
+        // Built-in branches scale past WALLET_MAX_SCAN_INDICES (200) as total orders grow;
+        // manual/watched custom scans still use the fixed ceiling.
+        const maxIndices = branch.id === 'receive'
+            ? Math.max(config.WALLET_MAX_SCAN_INDICES, requestIndex.maxRequestIndex + (config.WALLET_GAP_LIMIT || 20) + 25)
+            : branch.id === 'change'
+                ? Math.max(config.WALLET_MAX_SCAN_INDICES, requestIndex.changeIndices.length + 10)
+                : config.WALLET_MAX_SCAN_INDICES;
         // The change and treasury branches are not walked at all: the database knows every
         // index this service can have used there (loadRequestIndex), and treasury.js only
         // ever touches /2/0. Walking them cost ~95 explorer requests per scan for addresses
@@ -779,10 +838,11 @@ async function scanWallet(db, rootNode, config, options = {}) {
         const onlyIndices = branch.id === 'change' ? requestIndex.changeIndices
             : branch.id === 'treasury' ? [0]
                 : undefined;
+        const ttlForAddress = branch.id === 'receive' ? receiveTtlForAddress : null;
         const scan = branch.mode === 'single'
             ? await scanSingle(rootNode, branch, config, { refresh, deadline })
-            : await scanBranch(rootNode, branch, config, { refresh, minIndices, deadline, onlyIndices });
-        scanned.push(summariseBranch(branch, scan, requestIndex));
+            : await scanBranch(rootNode, branch, config, { refresh, minIndices, maxIndices, deadline, onlyIndices, ttlForAddress });
+        scanned[pos] = summariseBranch(branch, scan, requestIndex);
     }
 
     const totals = scanned.reduce(
