@@ -16,6 +16,7 @@ const wall = require('./src/wall');
 const wallHtml = require('./src/wall_html');
 const messagePage = require('./src/message_page');
 const sitemap = require('./src/sitemap');
+const llmsTxt = require('./src/llms_txt');
 const counters = require('./src/counters');
 
 // Start capturing warnings and errors before anything else runs, so the admin panel's
@@ -138,6 +139,15 @@ app.get('/index.html', (req, res) => res.redirect(301, '/'));
 // homepage is: express.static would otherwise serve it only at /what-is-op-return.html,
 // and a page reachable at two URLs is a page competing with itself. The .html spelling
 // 301s to the canonical one.
+// German landing and explainer page, extension-less canonical /de.
+const DE_PATH = path.join(FRONTEND_DIR, 'de.html');
+app.get('/de', (req, res) => {
+    if (req.path === '/de/') return res.redirect(301, '/de');
+    res.setHeader('Cache-Control', hygiene.CACHE_REVALIDATE);
+    return res.sendFile(DE_PATH);
+});
+app.get('/de.html', (req, res) => res.redirect(301, '/de'));
+
 const EXPLAINER_PATH = path.join(FRONTEND_DIR, 'what-is-op-return.html');
 app.get('/what-is-op-return', (req, res) => {
     res.setHeader('Cache-Control', hygiene.CACHE_REVALIDATE);
@@ -231,9 +241,8 @@ app.get('/m/:txid', async (req, res) => {
 // of EU Directive 2019/790 would have silently disappeared the moment the sitemap line was
 // added — a legal notice removed as a side effect of an SEO change.
 //
-// No `Content-Signal:` line is set here, because none was set before: adding one would be
-// choosing the operator's policy on AI training and search indexing for them. That choice
-// is theirs to make, and this is where it would go when they make it.
+// Explicitly permits search indexing and real-time AI search grounding (ai-input) while
+// leaving ai-train unspecified, per the operator's choice on 2026-12-25.
 const CONTENT_SIGNALS_PREAMBLE = `# As a condition of accessing this website, you agree to abide by the following
 # content signals:
 
@@ -266,10 +275,18 @@ app.get('/robots.txt', (req, res) => {
     res.setHeader('Cache-Control', hygiene.CACHE_REVALIDATE);
     return res.send(`${CONTENT_SIGNALS_PREAMBLE}
 User-agent: *
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 Sitemap: ${config.PUBLIC_BASE_URL}/sitemap.xml
 `);
+});
+
+// Concise Markdown summary of the service for AI answer engines and crawlers (llmstxt.org).
+app.get('/llms.txt', (req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', hygiene.CACHE_REVALIDATE);
+    return res.send(llmsTxt.renderLlmsTxt(config));
 });
 
 // The sitemap, generated from the same predicate as the wall.

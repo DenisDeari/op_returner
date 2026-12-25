@@ -20,7 +20,7 @@ const messagePage = require('./message_page');
  * announced to crawlers that does not exist, so this list and the routes in server.js are
  * two halves of one thing.
  */
-const STATIC_PAGES = ['what-is-op-return', 'send-a-message-to-a-bitcoin-address'];
+const STATIC_PAGES = ['de', 'what-is-op-return', 'send-a-message-to-a-bitcoin-address'];
 
 /** XML's five predefined entities. The same set as HTML's, and required in every field. */
 const XML_ESCAPES = {

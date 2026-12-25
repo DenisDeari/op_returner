@@ -10,6 +10,9 @@
     <title>Write a Message on the Bitcoin Blockchain — SatWire</title>
     <meta name="description" content="Publish a message or picture permanently in a Bitcoin OP_RETURN output. No account, no signup. Pay with Lightning or on-chain; get the transaction id in minutes.">
     <link rel="canonical" href="https://satwire.io/">
+    <link rel="alternate" hreflang="en" href="https://satwire.io/">
+    <link rel="alternate" hreflang="de" href="https://satwire.io/de">
+    <link rel="alternate" hreflang="x-default" href="https://satwire.io/">
     <meta name="theme-color" content="#08090b">
 
     <!-- Three icon paths, because three different consumers pick differently and the site
@@ -36,6 +39,7 @@
     <meta property="og:title" content="Write a message on the Bitcoin blockchain">
     <meta property="og:description" content="Publish a message or a picture permanently in a Bitcoin OP_RETURN output. Pay with Lightning or on-chain. No account, no signup. From about 3,250 sats.">
     <meta property="og:locale" content="en">
+    <meta property="og:locale:alternate" content="de_DE">
     <meta property="og:image" content="https://satwire.io/og.png">
     <meta property="og:image:type" content="image/png">
     <meta property="og:image:width" content="1200">
@@ -65,6 +69,7 @@
         "Pay with the Lightning Network or on-chain",
         "Text messages up to 1,000 bytes",
         "Pictures up to 20,000 bytes, resized and encoded in the browser",
+        "Client-side SHA-256 file timestamping (proof of existence without uploading the file)",
         "Messages can be aimed at any Bitcoin address",
         "No account and no signup"
       ],
@@ -383,7 +388,7 @@
                     <strong>picture</strong> the same way: it is resized and re-encoded to WebP in your
                     own browser, so the original file never leaves your device and its GPS data never
                     goes anywhere. The bytes that reach the chain are a complete, valid image file —
-                    anyone can pull them out of the transaction and open them, with no tool of ours.
+                    anyone can pull them out of the transaction and open them, with no tool of ours. Drop any other file onto the composer and your browser computes its <strong>SHA-256 hash</strong> locally so you can timestamp a document&rsquo;s fingerprint on-chain without ever uploading the file.
                 </p>
 
                 <!-- Der Verweis steht hier und nicht weiter unten: wer den Begriff nicht kennt,
@@ -577,7 +582,8 @@
 
     <footer class="foot">
         <span>SatWire</span>
-        <span><a href="/what-is-op-return">What is OP_RETURN?</a> &middot;
+        <span><a href="/de" hreflang="de">Deutsch</a> &middot;
+            <a href="/what-is-op-return">What is OP_RETURN?</a> &middot;
             <a href="/send-a-message-to-a-bitcoin-address">Message an address</a> &middot;
             <a href="#api" id="api-link">API</a></span>
     </footer>

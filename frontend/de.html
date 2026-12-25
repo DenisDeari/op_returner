@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Bitcoin OP_RETURN Nachricht schreiben — SatWire</title>
+    <meta name="description" content="Nachricht, Bild oder SHA-256-Hash dauerhaft per OP_RETURN in die Bitcoin-Blockchain schreiben. Ohne Konto, Zahlung per Lightning oder On-Chain.">
+    <link rel="canonical" href="https://satwire.io/de">
+    <link rel="alternate" hreflang="de" href="https://satwire.io/de">
+    <link rel="alternate" hreflang="en" href="https://satwire.io/">
+    <link rel="alternate" hreflang="x-default" href="https://satwire.io/">
+    <meta name="theme-color" content="#08090b">
+
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/favicon.png" sizes="96x96" type="image/png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="SatWire">
+    <meta property="og:url" content="https://satwire.io/de">
+    <meta property="og:title" content="Nachricht in die Bitcoin-Blockchain schreiben">
+    <meta property="og:description" content="Nachricht, Bild oder SHA-256-Hash dauerhaft per OP_RETURN in die Bitcoin-Blockchain schreiben. Ohne Konto, per Lightning oder On-Chain. Ab ca. 3.282 Sats.">
+    <meta property="og:locale" content="de_DE">
+    <meta property="og:locale:alternate" content="en">
+    <meta property="og:image" content="https://satwire.io/og.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="SatWire — Nachricht in die Bitcoin-Blockchain schreiben.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Nachricht in die Bitcoin-Blockchain schreiben">
+    <meta name="twitter:description" content="Nachricht, Bild oder SHA-256-Hash dauerhaft per OP_RETURN in die Bitcoin-Blockchain schreiben. Ohne Konto, per Lightning oder On-Chain.">
+    <meta name="twitter:image" content="https://satwire.io/og.png">
+
+    <link rel="stylesheet" href="/css/styles.css?v=20">
+
+    <script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@graph": [
+        {
+            "@type": "WebApplication",
+            "name": "SatWire",
+            "url": "https://satwire.io/de",
+            "inLanguage": "de",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Any",
+            "description": "Schreibt Nachrichten, Bilder oder SHA-256-Dateihashes dauerhaft per OP_RETURN in die Bitcoin-Blockchain. Ohne Konto und ohne Registrierung — Zahlung per Lightning oder On-Chain.",
+            "featureList": [
+                "Zahlung per Lightning Network (in Sekunden) oder On-Chain",
+                "Textnachrichten bis zu 1.000 Bytes",
+                "Bilder bis zu 20.000 Bytes, lokal im Browser zu WebP skaliert",
+                "Lokaler SHA-256-Dateizeitstempel ohne Datei-Upload",
+                "Optionales Mitsenden von Sats an eine Ziel-Bitcoin-Adresse",
+                "Kein Konto und keine Registrierung"
+            ],
+            "offers": {
+                "@type": "Offer",
+                "price": "0.00003",
+                "priceCurrency": "BTC",
+                "description": "3.000 Sats pauschale Servicegebühr zuzüglich der Bitcoin-Netzwerkgebühr (abhängig von Größe und gewählter Gebührenrate)."
+            }
+        },
+        {
+            "@type": "FAQPage",
+            "mainEntity": [
+                {
+                    "@type": "Question",
+                    "name": "Brauche ich ein Konto oder eine eigene Bitcoin-Node?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Nein. SatWire funktioniert komplett ohne Registrierung, ohne Login und ohne Wallet-Verbindung. Du zahlst den angezeigten Betrag einfach per Lightning-Rechnung oder an eine einmalige Bitcoin-Adresse aus deiner eigenen Wallet."
+                    }
+                },
+                {
+                    "@type": "Question",
+                    "name": "Wie groß darf eine OP_RETURN-Nachricht sein?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Bitcoin Core v30 hat im Oktober 2025 das Standard-Relay-Limit von 83 Bytes auf 100.000 Bytes angehoben. Über SatWire kannst du Klartext bis zu 1.000 Bytes und Bilder (als WebP) bis zu 20.000 Bytes direkt in die Blockchain schreiben."
+                    }
+                },
+                {
+                    "@type": "Question",
+                    "name": "Wie schnell wird meine Nachricht veröffentlicht?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Bei Zahlung per Lightning wird deine Bitcoin-Transaktion innerhalb weniger Sekunden ins Netzwerk gesendet. Bei einer On-Chain-Zahlung erfolgt der Versand nach der ersten Bestätigung deiner Zahlung — im Schnitt nach etwa 10 Minuten."
+                    }
+                },
+                {
+                    "@type": "Question",
+                    "name": "Kann eine OP_RETURN-Nachricht wieder gelöscht werden?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Nein. Sobald die Transaktion in einem Block bestätigt ist, liegen die Daten dauerhaft in jeder Kopie der Bitcoin-Blockchain. Weder du noch SatWire noch ein Miner können sie entfernen. Nur die Anzeige auf der öffentlichen SatWire-Wand ist optional."
+                    }
+                },
+                {
+                    "@type": "Question",
+                    "name": "Was passiert, wenn die Veröffentlichung fehlschlägt?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Eine On-Chain-Zahlung wird automatisch an die Absender-Adresse zurückerstattet. Bei einer Lightning-Zahlung gibst du eine Lightning-Adresse an, an die der Betrag im Fehlerfall zurückgeht. Scheitert beides, wird der Betreiber sofort benachrichtigt."
+                    }
+                },
+                {
+                    "@type": "Question",
+                    "name": "Kann ich ein Dokument per SHA-256-Zeitstempel in der Blockchain verankern?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Ja. Wenn du eine beliebige Datei im Composer ablegst, berechnet dein Browser lokal den SHA-256-Hash, ohne die Datei hochzuladen. Nur dieser digitale Fingerabdruck wird per OP_RETURN veröffentlicht und beweist später, dass die Datei zu diesem Blockzeitpunkt existierte."
+                    }
+                }
+            ]
+        }
+    ]
+}
+    </script>
+</head>
+<body>
+
+<div class="wrap">
+
+    <header class="top">
+        <a class="brand" href="/">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect width="24" height="24" rx="7" fill="url(#g)"/>
+                <path d="M5 12.5h3.2l1.6-4.2 2.4 7.4 1.7-3.2H19" stroke="#17130a" stroke-width="1.7"
+                      stroke-linecap="round" stroke-linejoin="round"/>
+                <defs>
+                    <linearGradient id="g" x1="0" y1="0" x2="24" y2="24">
+                        <stop stop-color="#ffb64d"/><stop offset="1" stop-color="#f7931a"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+            satwire
+        </a>
+        <div class="top-right">
+            <a class="top-link" href="/">Nachricht schreiben</a>
+        </div>
+    </header>
+
+    <section class="hero">
+        <h1>Nachricht in die <em>Bitcoin-Blockchain</em> schreiben</h1>
+        <p>Dauerhaft in einem OP_RETURN-Output. Ohne Konto — Zahlung per Lightning oder On-Chain.</p>
+    </section>
+
+    <section class="sec info article">
+        <div class="sec-head"><h2>Was SatWire macht</h2></div>
+        <p>
+            SatWire ist ein direkter <code>OP_RETURN</code>-Dienst für Bitcoin. Du tippst deinen
+            Text ein, lädst ein Bild oder erzeugst einen digitalen Zeitstempel — SatWire erstellt,
+            signiert und sendet die Bitcoin-Transaktion für dich ins Netzwerk. Kein Account, keine
+            Registrierung und keine eigene Bitcoin-Node nötig.
+        </p>
+        <ul class="plain-list">
+            <li><strong>Texte bis 1.000 Bytes:</strong> Klartext landet direkt als UTF-8 im
+                <code>OP_RETURN</code>-Output und lässt sich mit jedem Block-Explorer lesen.</li>
+            <li><strong>Bilder bis 20.000 Bytes:</strong> Bilder werden direkt in deinem Browser
+                skaliert und als WebP kodiert. Die Originaldatei und EXIF-/GPS-Daten verlassen dein
+                Gerät nie; in der Blockchain stehen die reinen Bilddaten, lesbar ohne SatWire.</li>
+            <li><strong>SHA-256-Zeitstempel für Dateien:</strong> Jede andere Datei wird lokal im
+                Browser per Web Crypto gehasht (SHA-256). Nur der Fingerabdruck geht auf die Chain
+                — ein dauerhafter Existenzbeweis ohne Datei-Upload.</li>
+        </ul>
+        <p>
+            Du bezahlst den exakt vorab berechneten Betrag per <strong>Lightning-Rechnung</strong>
+            oder an eine einmalige <strong>On-Chain-Adresse</strong> und bekommst sofort deine
+            Transaktions-ID (TXID).
+        </p>
+        <p>
+            <a class="cta-link" href="/">Jetzt Nachricht im Composer schreiben &rarr;</a>
+        </p>
+
+        <h3>Was es kostet</h3>
+        <p>
+            Der Preis besteht aus genau zwei Teilen: einer pauschalen <strong>Servicegebühr von
+            3.000 Sats</strong> und der aktuellen Bitcoin-Netzwerkgebühr ab <strong>2 sat/vB</strong>.
+            Da jedes Byte deiner Nachricht Blockplatz belegt, steigt der Preis fast linear mit der
+            Größe. Das sind echte Preise von SatWire inklusive Servicegebühr (ein Input, ein
+            Wechselgeld-Output):
+        </p>
+        <div class="table-scroll">
+        <table class="price">
+            <caption>Gesamtpreis in Sats, inklusive 3.000 Sats Servicegebühr</caption>
+            <thead>
+                <tr>
+                    <th>Inhalt</th>
+                    <th>OP_RETURN-Output</th>
+                    <th>Bei 2 sat/vB</th>
+                    <th>Bei 10 sat/vB</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>20 Bytes — ein paar Worte</td><td>31 vB</td><td>3.282 Sats</td><td>4.410 Sats</td></tr>
+                <tr><td>80 Bytes — das alte Limit</td><td>92 vB</td><td>3.404 Sats</td><td>5.020 Sats</td></tr>
+                <tr><td>200 Bytes — ein Absatz</td><td>212 vB</td><td>3.644 Sats</td><td>6.220 Sats</td></tr>
+                <tr><td>1.000 Bytes — langer Text</td><td>1.015 vB</td><td>5.250 Sats</td><td>14.250 Sats</td></tr>
+                <tr><td>~1.500 Bytes — Bild (160&times;120)</td><td>~1.515 vB</td><td>~6.250 Sats</td><td>~19.250 Sats</td></tr>
+                <tr><td>20.000 Bytes — Bild (1024&times;768)</td><td>20.015 vB</td><td>43.250 Sats</td><td>204.250 Sats</td></tr>
+            </tbody>
+        </table>
+        </div>
+        <p class="note">
+            <strong>Lightning vs. On-Chain:</strong> Per Lightning geht deine Transaktion binnen
+            Sekunden ins Netzwerk (bei 2 sat/vB etwa 8 Sats Aufschlag für die Sicherheitsmarge der
+            Treasury — dafür sparst du dir die eigene On-Chain-Transaktionsgebühr beim Bezahlen).
+            Bei On-Chain-Zahlung wird nach der ersten Bestätigung (~10 Minuten) gesendet.
+        </p>
+
+        <h3>Mehr als 80 Bytes: Was sich mit Bitcoin Core v30 geändert hat</h3>
+        <p>
+            In vielen deutschen Artikeln steht noch immer, eine <code>OP_RETURN</code>-Nachricht
+            dürfe höchstens 80 Bytes lang sein. Das war nie eine Konsensregel von Bitcoin, sondern
+            lediglich die Standard-Relay-Policy von 2015 bis 2025. Seit <strong>Bitcoin Core v30
+            (Oktober 2025)</strong> liegt das Standard-Relay-Limit bei <strong>100.000 Bytes</strong>.
+            Deshalb sind heute längere Texte und kleine Bilder direkt per <code>OP_RETURN</code>
+            standardkonform — ohne das UTXO-Set der Nodes zu belasten, weil
+            <code>OP_RETURN</code>-Outputs nachweislich unausgebbar sind.
+        </p>
+
+        <h3>Nachricht an eine Bitcoin-Adresse senden</h3>
+        <p>
+            Eine Bitcoin-Adresse hat keinen Posteingang. Mit der Option <strong>+ Send sats
+            too</strong> im Composer kannst du deiner <code>OP_RETURN</code>-Nachricht aber eine
+            kleine Zahlung an eine beliebige Zieladresse mitgeben, sodass die Transaktion im
+            Verlauf dieser Wallet auftaucht.
+        </p>
+        <p>
+            Der Betrag muss über dem jeweiligen <strong>Dust-Limit</strong> des Adresstyps liegen:
+            <strong>546 Sats</strong> für Adressen mit <code>1&hellip;</code>, <code>3&hellip;</code>
+            oder kurzem <code>bc1q&hellip;</code> (42 Zeichen), und <strong>573 Sats</strong> für
+            langes <code>bc1q&hellip;</code> (62 Zeichen, P2WSH) sowie <code>bc1p&hellip;</code>
+            (Taproot). Eine kurze 50-Byte-Zeile inklusive 546 Sats an die Zieladresse kostet bei
+            2 sat/vB rund <strong>3.950 Sats</strong>. Fairerweise gilt: Die meisten Wallets zeigen
+            nur den Zahlungseingang an — den Text liest der Empfänger erst, wenn er die Transaktion
+            im Block-Explorer öffnet.
+            <a class="cta-link" href="/send-a-message-to-a-bitcoin-address">Mehr dazu (EN) &rarr;</a>
+        </p>
+
+        <h3>Ablauf in fünf Schritten</h3>
+        <ol class="steps">
+            <li>Text eingeben, ein Bild auswählen oder eine Datei für den SHA-256-Hash ablegen.</li>
+            <li>Optional eine Zieladresse mit Betrag (ab 546 bzw. 573 Sats) und gewünschte
+                Gebührenrate festlegen.</li>
+            <li>Lightning oder On-Chain wählen — du siehst den exakten Gesamtbetrag vorab.</li>
+            <li>Die Rechnung oder einmalige Bitcoin-Adresse aus einer beliebigen Wallet bezahlen.</li>
+            <li>SatWire sendet die Transaktion und zeigt dir die TXID für jeden Block-Explorer.</li>
+        </ol>
+        <p>
+            <a class="cta-link" href="/">Nachricht verfassen &rarr;</a>
+        </p>
+
+        <h3>Was OP_RETURN nicht kann</h3>
+        <ul class="plain-list">
+            <li><strong>Nicht löschbar:</strong> Nach der Bestätigung in einem Block bleiben die
+                Bytes für immer in der Blockchain — prüfe deinen Text vor dem Bezahlen zweimal.</li>
+            <li><strong>Nicht privat oder verschlüsselt:</strong> Jeder kann die Daten im Klartext
+                auslesen. Für vertrauliche Inhalte musst du vorab selbst verschlüsseln.</li>
+            <li><strong>Kein Wahrheitsbeweis:</strong> Ein <code>OP_RETURN</code> beweist, dass
+                bestimmte Daten spätestens in diesem Block existierten — nicht, ob eine Behauptung
+                stimmt oder wer sie verfasst hat.</li>
+        </ul>
+
+        <h3>Häufige Fragen</h3>
+        <dl class="faq">
+            <dt>Brauche ich ein Konto oder eine eigene Bitcoin-Node?</dt>
+            <dd>Nein. SatWire funktioniert komplett ohne Registrierung, ohne Login und ohne Wallet-Verbindung. Du zahlst den angezeigten Betrag einfach per Lightning-Rechnung oder an eine einmalige Bitcoin-Adresse aus deiner eigenen Wallet.</dd>
+
+            <dt>Wie groß darf eine OP_RETURN-Nachricht sein?</dt>
+            <dd>Bitcoin Core v30 hat im Oktober 2025 das Standard-Relay-Limit von 83 Bytes auf 100.000 Bytes angehoben. Über SatWire kannst du Klartext bis zu 1.000 Bytes und Bilder (als WebP) bis zu 20.000 Bytes direkt in die Blockchain schreiben.</dd>
+
+            <dt>Wie schnell wird meine Nachricht veröffentlicht?</dt>
+            <dd>Bei Zahlung per Lightning wird deine Bitcoin-Transaktion innerhalb weniger Sekunden ins Netzwerk gesendet. Bei einer On-Chain-Zahlung erfolgt der Versand nach der ersten Bestätigung deiner Zahlung — im Schnitt nach etwa 10 Minuten.</dd>
+
+            <dt>Kann eine OP_RETURN-Nachricht wieder gelöscht werden?</dt>
+            <dd>Nein. Sobald die Transaktion in einem Block bestätigt ist, liegen die Daten dauerhaft in jeder Kopie der Bitcoin-Blockchain. Weder du noch SatWire noch ein Miner können sie entfernen. Nur die Anzeige auf der öffentlichen SatWire-Wand ist optional.</dd>
+
+            <dt>Was passiert, wenn die Veröffentlichung fehlschlägt?</dt>
+            <dd>Eine On-Chain-Zahlung wird automatisch an die Absender-Adresse zurückerstattet. Bei einer Lightning-Zahlung gibst du eine Lightning-Adresse an, an die der Betrag im Fehlerfall zurückgeht. Scheitert beides, wird der Betreiber sofort benachrichtigt.</dd>
+
+            <dt>Kann ich ein Dokument per SHA-256-Zeitstempel in der Blockchain verankern?</dt>
+            <dd>Ja. Wenn du eine beliebige Datei im Composer ablegst, berechnet dein Browser lokal den SHA-256-Hash, ohne die Datei hochzuladen. Nur dieser digitale Fingerabdruck wird per OP_RETURN veröffentlicht und beweist später, dass die Datei zu diesem Blockzeitpunkt existierte.</dd>
+        </dl>
+    </section>
+
+    <footer class="foot">
+        <span>SatWire</span>
+        <span><a href="/" hreflang="en">Composer (EN)</a> &middot;
+            <a href="/what-is-op-return">What is OP_RETURN?</a> &middot;
+            <a href="/send-a-message-to-a-bitcoin-address">Message an address</a></span>
+    </footer>
+
+</div>
+
+</body>
+</html>
