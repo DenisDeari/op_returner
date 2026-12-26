@@ -290,6 +290,14 @@ app.get('/llms.txt', (req, res) => {
     return res.send(llmsTxt.renderLlmsTxt(config));
 });
 
+// Public Ed25519 verification record for the Official MCP Registry (io.satwire/*).
+const MCP_REGISTRY_PROOF = 'v=MCPv1; k=ed25519; p=j2iCM2kDHy4tPYp0GJLGrJybyscgSaLcCVBVrIaKQXA=\n';
+app.get('/.well-known/mcp-registry-auth', (req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', hygiene.CACHE_REVALIDATE);
+    return res.send(MCP_REGISTRY_PROOF);
+});
+
 // The sitemap, generated from the same predicate as the wall.
 //
 // Not cached beyond revalidation: it is fetched by crawlers minutes or hours apart, and a
