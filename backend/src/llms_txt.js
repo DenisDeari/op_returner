@@ -65,6 +65,7 @@ No API key is required for the public endpoints:
 - \`DELETE /api/request/:id\`: Cancel an unpaid order.
 - \`GET /api/wall\`: List public published messages.
 - \`GET /api/config/limits\`: Current byte limits, fee floor, and Lightning availability.
+- \`POST /mcp\` (${baseUrl}/mcp): Stateless Streamable HTTP Model Context Protocol (MCP) server for AI agents (no authentication or local install required).
 `;
 }
 

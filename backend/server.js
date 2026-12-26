@@ -28,6 +28,7 @@ const createAdminRouter = require('./src/routes/admin');
 const createWalletRouter = require('./src/routes/wallet');
 const createInternalRouter = require('./src/routes/internal');
 const createChristmasRouter = require('./src/routes/christmas');
+const createMcpRouter = require('./src/routes/mcp');
 
 // --- Initialization ---
 // The HTTP listener and the scheduled jobs both start from this callback, once the
@@ -331,6 +332,8 @@ app.use('/api/webhook', webhookRouter);
 app.use('/api/admin/wallet', walletRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/internal', internalRouter);
+// Stateless Streamable HTTP MCP endpoint for AI agents (https://satwire.io/mcp).
+app.use('/mcp', createMcpRouter(config));
 
 // --- Start Server ---
 let serverStarted = false;
