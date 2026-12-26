@@ -58,7 +58,13 @@ curl -s https://satwire.io/api/request-status/<requestId>
 
 ## AI Agent & MCP Integration
 
-Want Claude, Cursor, Windsurf, or another AI agent to timestamp hashes or write `OP_RETURN` messages directly via SatWire? Use the official open-source MCP server: **[`DenisDeari/satwire-mcp`](https://github.com/DenisDeari/satwire-mcp)**.
+Connect Claude Code, Cursor, VS Code, or any MCP client directly to SatWire's stateless **Streamable HTTP MCP server** at `https://satwire.io/mcp` (zero local install, no authentication):
+
+```bash
+claude mcp add --transport http satwire https://satwire.io/mcp
+```
+
+Or run the zero-dependency stdio wrapper **[`DenisDeari/satwire-mcp`](https://github.com/DenisDeari/satwire-mcp)** locally:
 
 ```json
 {
